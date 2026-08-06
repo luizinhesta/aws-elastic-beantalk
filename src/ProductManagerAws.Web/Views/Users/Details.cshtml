@@ -1,0 +1,158 @@
+@model ProductManagerAws.Web.Models.ViewModels.UserDetailsViewModel
+@{
+    ViewData["Title"] = $"Usuário — {Model.Name}";
+}
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Detalhes do Usuário</h2>
+        <a asp-controller="Users" asp-action="Index" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Voltar
+        </a>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <dl class="row">
+                        <dt class="col-sm-4">Nome</dt>
+                        <dd class="col-sm-8">@Model.Name</dd>
+
+                        <dt class="col-sm-4">Email</dt>
+                        <dd class="col-sm-8">@Model.Email</dd>
+
+                        <dt class="col-sm-4">Perfil</dt>
+                        <dd class="col-sm-8">
+                            @if (Model.Role == "Admin")
+                            {
+                                <span class="badge bg-primary">Admin</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Viewer</span>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-4">Status</dt>
+                        <dd class="col-sm-8">
+                            @if (Model.Status == "Active")
+                            {
+                                <span class="badge bg-success">Ativo</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">Bloqueado</span>
+                            }
+                        </dd>
+                    </dl>
+                </div>
+                <div class="col-md-6">
+                    <dl class="row">
+                        <dt class="col-sm-5">Troca de senha obrigatória</dt>
+                        <dd class="col-sm-7">
+                            @(Model.MustChangePassword ? "Sim" : "Não")
+                        </dd>
+
+                        <dt class="col-sm-5">Expiração da senha</dt>
+                        <dd class="col-sm-7">
+                            @if (!string.IsNullOrEmpty(Model.PasswordExpiresAt) && DateTime.TryParse(Model.PasswordExpiresAt, out var expiresAt))
+                            {
+                                @expiresAt.ToString("dd/MM/yyyy HH:mm")
+                            }
+                            else
+                            {
+                                <span class="text-muted">—</span>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-5">Criado em</dt>
+                        <dd class="col-sm-7">
+                            @if (DateTime.TryParse(Model.CreatedAt, out var createdAt))
+                            {
+                                @createdAt.ToString("dd/MM/yyyy HH:mm:ss")
+                            }
+                            else
+                            {
+                                @Model.CreatedAt
+                            }
+                        </dd>
+
+                        <dt class="col-sm-5">Atualizado em</dt>
+                        <dd class="col-sm-7">
+                            @if (DateTime.TryParse(Model.UpdatedAt, out var updatedAt))
+                            {
+                                @updatedAt.ToString("dd/MM/yyyy HH:mm:ss")
+                            }
+                            else
+                            {
+                                @Model.UpdatedAt
+                            }
+                        </dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">Ações</h5>
+        </div>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-2">
+                <!-- Update Role -->
+                <a asp-controller="Users" asp-action="UpdateRole" asp-route-id="@Model.UserId"
+                   class="btn btn-outline-primary">
+                    <i class="bi bi-person-gear"></i> Alterar Perfil
+                </a>
+
+                <!-- Block / Unblock -->
+                @if (Model.Status == "Active")
+                {
+                    <form asp-controller="Users" asp-action="Block" asp-route-id="@Model.UserId" method="post"
+                          class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-warning"
+                                data-confirm="Tem certeza que deseja bloquear o usuário '@Model.Name'? O usuário perderá acesso ao sistema imediatamente.">
+                            <i class="bi bi-lock"></i> Bloquear
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-controller="Users" asp-action="Unblock" asp-route-id="@Model.UserId" method="post"
+                          class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-success">
+                            <i class="bi bi-unlock"></i> Desbloquear
+                        </button>
+                    </form>
+                }
+
+                <!-- Reset Password -->
+                <form asp-controller="Users" asp-action="ResetPassword" asp-route-id="@Model.UserId" method="post"
+                      class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-warning"
+                            data-confirm="Tem certeza que deseja redefinir a senha do usuário '@Model.Name'? Uma nova senha temporária será gerada.">
+                        <i class="bi bi-key"></i> Redefinir Senha
+                    </button>
+                </form>
+
+                <!-- Delete -->
+                <form asp-controller="Users" asp-action="Delete" asp-route-id="@Model.UserId" method="post"
+                      class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-danger"
+                            data-confirm="Tem certeza que deseja REMOVER o usuário '@Model.Name'? Esta ação não pode ser desfeita.">
+                        <i class="bi bi-trash"></i> Remover
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+

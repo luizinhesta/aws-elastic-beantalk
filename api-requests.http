@@ -1,0 +1,128 @@
+### =====================================================
+### Product Manager AWS - Requisições de Exemplo
+### =====================================================
+### Arquivo .http para uso no VS Code (REST Client) ou
+### JetBrains IDEs (HTTP Client).
+### Ajuste @baseUrl e @cookie conforme seu ambiente.
+### =====================================================
+
+@baseUrl = http://localhost:8080
+@cookie = ProductManagerAws.Auth=<seu-cookie-de-sessao-aqui>
+
+### =====================================================
+### Health Check
+### =====================================================
+
+### Health check básico (sem autenticação)
+GET {{baseUrl}}/health
+Accept: application/json
+
+###
+
+### Health check de prontidão (verifica DynamoDB, S3 e configurações)
+GET {{baseUrl}}/health/ready
+Accept: application/json
+
+### =====================================================
+### API de Produtos
+### =====================================================
+
+### Listar todos os produtos (paginado)
+GET {{baseUrl}}/api/products?page=1&pageSize=20
+Accept: application/json
+Cookie: {{cookie}}
+
+###
+
+### Obter produto por ID
+GET {{baseUrl}}/api/products/prod-00000000-0000-0000-0000-000000000001
+Accept: application/json
+Cookie: {{cookie}}
+
+###
+
+### Criar novo produto
+POST {{baseUrl}}/api/products
+Content-Type: application/json
+Cookie: {{cookie}}
+
+{
+  "name": "Notebook Gamer",
+  "sku": "NBK-GAMER-001",
+  "category": "Eletrônicos",
+  "description": "Notebook para jogos com GPU dedicada",
+  "price": 5499.99,
+  "stockQuantity": 25,
+  "lowStockThreshold": 5
+}
+
+###
+
+### Atualizar produto existente
+PUT {{baseUrl}}/api/products/prod-00000000-0000-0000-0000-000000000001
+Content-Type: application/json
+Cookie: {{cookie}}
+
+{
+  "name": "Notebook Gamer Pro",
+  "sku": "NBK-GAMER-001",
+  "category": "Eletrônicos",
+  "description": "Notebook para jogos com GPU dedicada - Edição Pro",
+  "price": 6299.99,
+  "stockQuantity": 25,
+  "lowStockThreshold": 5
+}
+
+###
+
+### Excluir produto (exclusão lógica)
+DELETE {{baseUrl}}/api/products/prod-00000000-0000-0000-0000-000000000001
+Cookie: {{cookie}}
+
+### =====================================================
+### API de Administração de Usuários
+### =====================================================
+
+### Listar todos os usuários (somente Admin)
+GET {{baseUrl}}/api/admin/users?page=1&pageSize=20
+Accept: application/json
+Cookie: {{cookie}}
+
+###
+
+### Obter usuário por ID
+GET {{baseUrl}}/api/admin/users/usr-00000000-0000-0000-0000-000000000001
+Accept: application/json
+Cookie: {{cookie}}
+
+###
+
+### Criar novo usuário
+POST {{baseUrl}}/api/admin/users
+Content-Type: application/json
+Cookie: {{cookie}}
+
+{
+  "name": "Maria Silva",
+  "email": "maria.silva@empresa.com",
+  "password": "SenhaSegura@456",
+  "role": "Viewer"
+}
+
+###
+
+### Atualizar usuário
+PUT {{baseUrl}}/api/admin/users/usr-00000000-0000-0000-0000-000000000001
+Content-Type: application/json
+Cookie: {{cookie}}
+
+{
+  "name": "Maria Silva Santos",
+  "role": "Admin"
+}
+
+###
+
+### Excluir usuário
+DELETE {{baseUrl}}/api/admin/users/usr-00000000-0000-0000-0000-000000000001
+Cookie: {{cookie}}

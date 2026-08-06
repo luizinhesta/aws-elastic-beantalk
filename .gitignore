@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+
+# IDE directories
+.vs/
+.idea/
+
+# User-specific files
+*.user
+*.suo
+*.DotSettings.user
+
+# Environment variables (local secrets)
+.env
+
+# NuGet packages (restored via dotnet restore)
+packages/
+
+# OS-generated files
+Thumbs.db
+.DS_Store
+
+# Rider
+*.sln.iml

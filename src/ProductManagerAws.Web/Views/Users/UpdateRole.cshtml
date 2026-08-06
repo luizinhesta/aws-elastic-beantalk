@@ -1,0 +1,66 @@
+@model ProductManagerAws.Web.Models.ViewModels.UserUpdateRoleViewModel
+@{
+    ViewData["Title"] = $"Alterar Perfil — {Model.UserName}";
+}
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Alterar Perfil do Usuário</h2>
+        <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.UserId" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Voltar
+        </a>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card">
+                <div class="card-body">
+                    <form asp-controller="Users" asp-action="UpdateRole" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" asp-for="UserId" />
+                        <input type="hidden" asp-for="UserName" />
+                        <input type="hidden" asp-for="CurrentRole" />
+
+                        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Usuário</label>
+                            <p class="form-control-plaintext fw-bold">@Model.UserName</p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Perfil Atual</label>
+                            <p class="form-control-plaintext">
+                                @if (Model.CurrentRole == "Admin")
+                                {
+                                    <span class="badge bg-primary">Admin</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Viewer</span>
+                                }
+                            </p>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="NewRole" class="form-label"></label>
+                            <select asp-for="NewRole" class="form-select">
+                                <option value="Viewer">Viewer (Somente leitura)</option>
+                                <option value="Admin">Admin (Acesso completo)</option>
+                            </select>
+                            <span asp-validation-for="NewRole" class="text-danger"></span>
+                        </div>
+
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+                            <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.UserId"
+                               class="btn btn-secondary">Cancelar</a>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-person-gear"></i> Salvar Alteração
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

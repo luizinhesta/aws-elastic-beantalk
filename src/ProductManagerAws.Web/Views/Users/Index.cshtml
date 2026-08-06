@@ -1,0 +1,133 @@
+@model ProductManagerAws.Web.Models.ViewModels.UserIndexViewModel
+@{
+    ViewData["Title"] = "Usuários";
+}
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Gestão de Usuários</h2>
+        <a asp-controller="Users" asp-action="Create" class="btn btn-primary">
+            <i class="bi bi-person-plus"></i> Novo Usuário
+        </a>
+    </div>
+
+    @if (Model.Users.Items.Count == 0)
+    {
+        <div class="alert alert-info">
+            Nenhum usuário cadastrado.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Nome</th>
+                        <th>Email</th>
+                        <th>Perfil</th>
+                        <th>Status</th>
+                        <th>Criado em</th>
+                        <th>Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Model.Users.Items)
+                    {
+                        <tr>
+                            <td>@user.Name</td>
+                            <td>@user.Email</td>
+                            <td>
+                                @if (user.Role == "Admin")
+                                {
+                                    <span class="badge bg-primary">Admin</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Viewer</span>
+                                }
+                            </td>
+                            <td>
+                                @if (user.Status == "Active")
+                                {
+                                    <span class="badge bg-success">Ativo</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">Bloqueado</span>
+                                }
+                            </td>
+                            <td>
+                                @if (DateTime.TryParse(user.CreatedAt, out var createdAt))
+                                {
+                                    @createdAt.ToString("dd/MM/yyyy HH:mm")
+                                }
+                                else
+                                {
+                                    @user.CreatedAt
+                                }
+                            </td>
+                            <td>
+                                <a asp-controller="Users" asp-action="Details" asp-route-id="@user.UserId"
+                                   class="btn btn-sm btn-outline-primary" title="Detalhes">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        @if (Model.Users.TotalPages > 1)
+        {
+            <nav aria-label="Navegação de páginas de usuários">
+                <ul class="pagination justify-content-center">
+                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                        <a class="page-link"
+                           asp-controller="Users" asp-action="Index"
+                           asp-route-page="@(Model.CurrentPage - 1)">
+                            Anterior
+                        </a>
+                    </li>
+
+                    @for (int i = 1; i <= Model.Users.TotalPages; i++)
+                    {
+                        var pageNum = i;
+                        if (pageNum == 1 || pageNum == Model.Users.TotalPages ||
+                            (pageNum >= Model.CurrentPage - 2 && pageNum <= Model.CurrentPage + 2))
+                        {
+                            <li class="page-item @(pageNum == Model.CurrentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-controller="Users" asp-action="Index"
+                                   asp-route-page="@pageNum">
+                                    @pageNum
+                                </a>
+                            </li>
+                        }
+                        else if (pageNum == Model.CurrentPage - 3 || pageNum == Model.CurrentPage + 3)
+                        {
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                        }
+                    }
+
+                    <li class="page-item @(Model.CurrentPage >= Model.Users.TotalPages ? "disabled" : "")">
+                        <a class="page-link"
+                           asp-controller="Users" asp-action="Index"
+                           asp-route-page="@(Model.CurrentPage + 1)">
+                            Próxima
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        }
+
+        <p class="text-muted text-center">
+            Exibindo página @Model.Users.CurrentPage de @Model.Users.TotalPages
+            (@Model.Users.TotalItems usuário(s) no total)
+        </p>
+    }
+</div>
+
+

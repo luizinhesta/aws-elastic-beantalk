@@ -1,0 +1,131 @@
+@model IEnumerable<ProductDetailsViewModel>
+@{
+    ViewData["Title"] = "Produtos";
+}
+
+<div class="container">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Produtos</h2>
+        @if (User.IsInRole("Admin"))
+        {
+            <a asp-action="Create" class="btn btn-primary">
+                <i class="bi bi-plus-lg"></i> Novo Produto
+            </a>
+        }
+    </div>
+
+    <!-- Search and Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form asp-action="Index" method="get" class="row g-3">
+                <div class="col-md-4">
+                    <input type="text" name="search" class="form-control" placeholder="Pesquisar por nome ou SKU..." value="@ViewBag.Search" />
+                </div>
+                <div class="col-md-3">
+                    <input type="text" name="category" class="form-control" placeholder="Categoria" value="@ViewBag.Category" />
+                </div>
+                <div class="col-md-3">
+                    <select name="status" class="form-select">
+                        <option value="">Todos os Status</option>
+                        <option value="Active" selected="@(ViewBag.Status == "Active")">Ativo</option>
+                        <option value="Inactive" selected="@(ViewBag.Status == "Inactive")">Inativo</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-outline-primary w-100">
+                        <i class="bi bi-search"></i> Filtrar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Product List -->
+    @if (!Model.Any())
+    {
+        <div class="text-center py-5">
+            <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" fill="currentColor" class="bi bi-inbox text-muted mb-3" viewBox="0 0 16 16">
+                <path d="M4.98 4a.5.5 0 0 0-.39.188L1.54 8H6a.5.5 0 0 1 .5.5 1.5 1.5 0 1 0 3 0A.5.5 0 0 1 10 8h4.46l-3.05-3.812A.5.5 0 0 0 11.02 4zm9.954 5H10.45a2.5 2.5 0 0 1-4.9 0H1.066l.32 2.562a.5.5 0 0 0 .497.438h12.234a.5.5 0 0 0 .496-.438zM3.809 3.563A1.5 1.5 0 0 1 4.981 3h6.038a1.5 1.5 0 0 1 1.172.563l3.7 4.625a.5.5 0 0 1 .105.374l-.39 3.124A1.5 1.5 0 0 1 14.117 13H1.883a1.5 1.5 0 0 1-1.489-1.314l-.39-3.124a.5.5 0 0 1 .106-.374z"/>
+            </svg>
+            <p class="text-muted">Nenhum produto encontrado.</p>
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
+            @foreach (var product in Model)
+            {
+                <div class="col">
+                    <div class="card h-100">
+                        <div class="card-img-top p-2" style="height: 200px; overflow: hidden;">
+                            @await Html.PartialAsync("_ProductImage", new { ImageUrl = product.ImageUrl, CssClass = "img-fluid rounded w-100 h-100 object-fit-cover", AltText = $"Imagem de {product.Name}" })
+                        </div>
+                        <div class="card-body">
+                            <h5 class="card-title">@product.Name</h5>
+                            <p class="card-text text-muted small mb-1">SKU: @product.Sku</p>
+                            <p class="card-text text-muted small mb-2">@product.Category</p>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold text-primary">R$ @product.Price.ToString("N2")</span>
+                                @if (product.Status == "Active")
+                                {
+                                    <span class="badge bg-success">Ativo</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Inativo</span>
+                                }
+                            </div>
+                            <div class="mt-2 small text-muted">
+                                Estoque: @product.StockQuantity
+                                @if (product.StockQuantity == 0)
+                                {
+                                    <span class="badge bg-danger ms-1">Sem estoque</span>
+                                }
+                                else if (product.StockQuantity <= product.LowStockThreshold)
+                                {
+                                    <span class="badge bg-warning text-dark ms-1">Baixo</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent">
+                            <a asp-action="Details" asp-route-id="@product.ProductId" class="btn btn-sm btn-outline-primary">
+                                Ver Detalhes
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Pagination -->
+        @if ((int)ViewBag.TotalPages > 1)
+        {
+            <nav aria-label="Paginação de produtos" class="mt-4">
+                <ul class="pagination justify-content-center">
+                    <li class="page-item @((int)ViewBag.CurrentPage == 1 ? "disabled" : "")">
+                        <a class="page-link" asp-action="Index" asp-route-page="@((int)ViewBag.CurrentPage - 1)" asp-route-search="@ViewBag.Search" asp-route-category="@ViewBag.Category" asp-route-status="@ViewBag.Status">
+                            Anterior
+                        </a>
+                    </li>
+                    @for (int i = 1; i <= (int)ViewBag.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == (int)ViewBag.CurrentPage ? "active" : "")">
+                            <a class="page-link" asp-action="Index" asp-route-page="@i" asp-route-search="@ViewBag.Search" asp-route-category="@ViewBag.Category" asp-route-status="@ViewBag.Status">
+                                @i
+                            </a>
+                        </li>
+                    }
+                    <li class="page-item @((int)ViewBag.CurrentPage == (int)ViewBag.TotalPages ? "disabled" : "")">
+                        <a class="page-link" asp-action="Index" asp-route-page="@((int)ViewBag.CurrentPage + 1)" asp-route-search="@ViewBag.Search" asp-route-category="@ViewBag.Category" asp-route-status="@ViewBag.Status">
+                            Próxima
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+            <p class="text-center text-muted small">
+                Mostrando página @ViewBag.CurrentPage de @ViewBag.TotalPages (@ViewBag.TotalItems produtos no total)
+            </p>
+        }
+    }
+</div>

@@ -1,0 +1,111 @@
+@model ProductDetailsViewModel
+@{
+    ViewData["Title"] = $"Produto - {Model.Name}";
+}
+
+<div class="container">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>@Model.Name</h2>
+        <div>
+            @if (User.IsInRole("Admin"))
+            {
+                <a asp-action="Edit" asp-route-id="@Model.ProductId" class="btn btn-outline-primary">
+                    <i class="bi bi-pencil"></i> Editar
+                </a>
+            }
+            <a asp-action="Index" class="btn btn-outline-secondary ms-2">
+                <i class="bi bi-arrow-left"></i> Voltar
+            </a>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body p-3">
+                    @await Html.PartialAsync("_ProductImage", new { ImageUrl = Model.ImageUrl, CssClass = "img-fluid rounded w-100", AltText = $"Imagem de {Model.Name}" })
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-body">
+                    <dl class="row mb-0">
+                        <dt class="col-sm-4">SKU</dt>
+                        <dd class="col-sm-8"><code>@Model.Sku</code></dd>
+
+                        <dt class="col-sm-4">Categoria</dt>
+                        <dd class="col-sm-8">@Model.Category</dd>
+
+                        <dt class="col-sm-4">Preço</dt>
+                        <dd class="col-sm-8">R$ @Model.Price.ToString("N2")</dd>
+
+                        <dt class="col-sm-4">Quantidade em Estoque</dt>
+                        <dd class="col-sm-8">
+                            @Model.StockQuantity
+                            @if (Model.StockQuantity == 0)
+                            {
+                                <span class="badge bg-danger ms-2">Sem estoque</span>
+                            }
+                            else if (Model.StockQuantity <= Model.LowStockThreshold)
+                            {
+                                <span class="badge bg-warning text-dark ms-2">Estoque baixo</span>
+                            }
+                        </dd>
+
+                        <dt class="col-sm-4">Limite de Estoque Baixo</dt>
+                        <dd class="col-sm-8">@Model.LowStockThreshold</dd>
+
+                        <dt class="col-sm-4">Status</dt>
+                        <dd class="col-sm-8">
+                            @if (Model.Status == "Active")
+                            {
+                                <span class="badge bg-success">Ativo</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inativo</span>
+                            }
+                        </dd>
+
+                        @if (!string.IsNullOrEmpty(Model.Description))
+                        {
+                            <dt class="col-sm-4">Descrição</dt>
+                            <dd class="col-sm-8">@Model.Description</dd>
+                        }
+
+                        <dt class="col-sm-4">Criado em</dt>
+                        <dd class="col-sm-8">@Model.CreatedAt</dd>
+
+                        <dt class="col-sm-4">Atualizado em</dt>
+                        <dd class="col-sm-8">@Model.UpdatedAt</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (User.IsInRole("Admin"))
+    {
+        <div class="mt-4">
+            @if (Model.Status == "Active")
+            {
+                <form asp-action="Deactivate" asp-route-id="@Model.ProductId" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-warning"
+                            data-confirm="Tem certeza que deseja desativar este produto?">
+                        <i class="bi bi-pause-circle"></i> Desativar
+                    </button>
+                </form>
+            }
+            <form asp-action="Delete" asp-route-id="@Model.ProductId" method="post" class="d-inline ms-2">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-danger"
+                        data-confirm="Tem certeza que deseja excluir este produto? Esta ação não pode ser desfeita.">
+                    <i class="bi bi-trash"></i> Excluir
+                </button>
+            </form>
+        </div>
+    }
+</div>

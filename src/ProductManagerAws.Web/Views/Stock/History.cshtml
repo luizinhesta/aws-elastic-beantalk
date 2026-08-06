@@ -1,0 +1,166 @@
+@model ProductManagerAws.Web.Models.ViewModels.StockHistoryViewModel
+@{
+    ViewData["Title"] = $"Histórico de Estoque — {Model.Product?.Name ?? "Produto"}";
+}
+
+<div class="container-fluid py-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-info text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h4 class="mb-0">
+                        <i class="bi bi-clock-history"></i> Histórico de Movimentações
+                    </h4>
+                    <a asp-action="Register" asp-route-productId="@Model.ProductId" class="btn btn-light btn-sm">
+                        <i class="bi bi-plus-lg"></i> Nova Movimentação
+                    </a>
+                </div>
+                <div class="card-body">
+                    @if (Model.Product != null)
+                    {
+                        <div class="row mb-3">
+                            <div class="col-12 col-md-6">
+                                <p class="mb-1"><strong>Produto:</strong> @Model.Product.Name</p>
+                                <p class="mb-1"><strong>SKU:</strong> @Model.Product.Sku</p>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <p class="mb-1"><strong>Estoque Atual:</strong>
+                                    <span class="badge @(Model.Product.StockQuantity == 0 ? "bg-danger" : Model.Product.StockQuantity <= Model.Product.LowStockThreshold ? "bg-warning text-dark" : "bg-success")">
+                                        @Model.Product.StockQuantity
+                                    </span>
+                                </p>
+                                <p class="mb-1"><strong>Limite Estoque Baixo:</strong> @Model.Product.LowStockThreshold</p>
+                            </div>
+                        </div>
+                        <hr />
+                    }
+
+                    @if (Model.Movements.TotalItems == 0)
+                    {
+                        <div class="text-center py-5">
+                            <i class="bi bi-inbox display-4 text-muted"></i>
+                            <p class="text-muted mt-2">Nenhuma movimentação registrada para este produto.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover align-middle">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th>Data</th>
+                                        <th>Tipo</th>
+                                        <th>Motivo</th>
+                                        <th class="text-end">Quantidade</th>
+                                        <th class="text-end">Estoque Anterior</th>
+                                        <th class="text-end">Estoque Novo</th>
+                                        <th>Usuário</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var movement in Model.Movements.Items)
+                                    {
+                                        <tr>
+                                            <td>
+                                                @if (DateTime.TryParse(movement.CreatedAt, out var createdAt))
+                                                {
+                                                    @createdAt.ToString("dd/MM/yyyy HH:mm:ss")
+                                                }
+                                                else
+                                                {
+                                                    @movement.CreatedAt
+                                                }
+                                            </td>
+                                            <td>
+                                                <span class="badge @GetMovementTypeBadgeClass(movement.MovementType)">
+                                                    @GetMovementTypeDisplayName(movement.MovementType)
+                                                </span>
+                                            </td>
+                                            <td>@GetMovementReasonDisplayName(movement.Reason)</td>
+                                            <td class="text-end fw-bold">@movement.Quantity</td>
+                                            <td class="text-end">@movement.PreviousQuantity</td>
+                                            <td class="text-end">@movement.NewQuantity</td>
+                                            <td><small class="text-muted">@movement.UserId</small></td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @* Pagination *@
+                        @if (Model.Movements.TotalPages > 1)
+                        {
+                            <nav aria-label="Paginação do histórico de movimentações">
+                                <ul class="pagination justify-content-center mt-3">
+                                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                                        <a class="page-link"
+                                           asp-action="History"
+                                           asp-route-productId="@Model.ProductId"
+                                           asp-route-page="@(Model.CurrentPage - 1)"
+                                           aria-label="Anterior">
+                                            <span aria-hidden="true">&laquo;</span>
+                                        </a>
+                                    </li>
+
+                                    @for (var i = 1; i <= Model.Movements.TotalPages; i++)
+                                    {
+                                        <li class="page-item @(i == Model.CurrentPage ? "active" : "")">
+                                            <a class="page-link"
+                                               asp-action="History"
+                                               asp-route-productId="@Model.ProductId"
+                                               asp-route-page="@i">
+                                                @i
+                                            </a>
+                                        </li>
+                                    }
+
+                                    <li class="page-item @(Model.CurrentPage >= Model.Movements.TotalPages ? "disabled" : "")">
+                                        <a class="page-link"
+                                           asp-action="History"
+                                           asp-route-productId="@Model.ProductId"
+                                           asp-route-page="@(Model.CurrentPage + 1)"
+                                           aria-label="Próxima">
+                                            <span aria-hidden="true">&raquo;</span>
+                                        </a>
+                                    </li>
+                                </ul>
+                            </nav>
+                            <p class="text-center text-muted small">
+                                Exibindo página @Model.CurrentPage de @Model.Movements.TotalPages
+                                (@Model.Movements.TotalItems movimentações no total)
+                            </p>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    private static string GetMovementTypeDisplayName(string type) => type switch
+    {
+        "Entry" => "Entrada",
+        "Exit" => "Saída",
+        "Adjustment" => "Ajuste",
+        _ => type
+    };
+
+    private static string GetMovementTypeBadgeClass(string type) => type switch
+    {
+        "Entry" => "bg-success",
+        "Exit" => "bg-danger",
+        "Adjustment" => "bg-warning text-dark",
+        _ => "bg-secondary"
+    };
+
+    private static string GetMovementReasonDisplayName(string reason) => reason switch
+    {
+        "Purchase" => "Compra",
+        "Sale" => "Venda",
+        "Return" => "Devolução",
+        "Loss" => "Perda",
+        "InventoryCorrection" => "Correção de Inventário",
+        _ => reason
+    };
+}

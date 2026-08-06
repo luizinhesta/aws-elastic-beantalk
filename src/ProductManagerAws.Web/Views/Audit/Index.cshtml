@@ -1,0 +1,212 @@
+@model ProductManagerAws.Web.Models.ViewModels.AuditIndexViewModel
+@{
+    ViewData["Title"] = "Auditoria";
+}
+
+<div class="container-fluid mt-4">
+    <h2 class="mb-4">Registros de Auditoria</h2>
+
+    <!-- Filter Form -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="get" asp-controller="Audit" asp-action="Index">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-3 col-sm-6">
+                        <label for="startDate" class="form-label">Data Início</label>
+                        <input type="date" class="form-control" id="startDate" name="startDate"
+                               value="@(Model.StartDate?.ToString("yyyy-MM-dd"))" />
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <label for="endDate" class="form-label">Data Fim</label>
+                        <input type="date" class="form-control" id="endDate" name="endDate"
+                               value="@(Model.EndDate?.ToString("yyyy-MM-dd"))" />
+                    </div>
+                    <div class="col-md-2 col-sm-6">
+                        <label for="entityType" class="form-label">Tipo de Entidade</label>
+                        <select class="form-select" id="entityType" name="entityType">
+                            <option value="">Todos</option>
+                            <option value="Product" selected="@(Model.EntityType == "Product")">Produto</option>
+                            <option value="User" selected="@(Model.EntityType == "User")">Usuário</option>
+                            <option value="StockMovement" selected="@(Model.EntityType == "StockMovement")">Movimentação</option>
+                        </select>
+                    </div>
+                    <div class="col-md-2 col-sm-6">
+                        <label for="userId" class="form-label">ID do Usuário</label>
+                        <input type="text" class="form-control" id="userId" name="userId"
+                               value="@Model.UserId" placeholder="UUID do usuário" />
+                    </div>
+                    <div class="col-md-2 col-sm-12">
+                        <button type="submit" class="btn btn-primary w-100">
+                            <i class="bi bi-search"></i> Filtrar
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Results Table -->
+    @if (Model.Results.Items.Count == 0)
+    {
+        <div class="alert alert-info">
+            Nenhum registro de auditoria encontrado para os filtros informados.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Data/Hora</th>
+                        <th>Entidade</th>
+                        <th>Ação</th>
+                        <th>Usuário ID</th>
+                        <th>Email</th>
+                        <th>Detalhes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var log in Model.Results.Items)
+                    {
+                        <tr>
+                            <td>
+                                @if (DateTime.TryParse(log.CreatedAt, out var createdAt))
+                                {
+                                    @createdAt.ToString("dd/MM/yyyy HH:mm:ss")
+                                }
+                                else
+                                {
+                                    @log.CreatedAt
+                                }
+                            </td>
+                            <td>@log.EntityTypeEntityId</td>
+                            <td>
+                                @switch (log.Action)
+                                {
+                                    case "Create":
+                                        <span class="badge bg-success">Criação</span>
+                                        break;
+                                    case "Update":
+                                        <span class="badge bg-warning text-dark">Atualização</span>
+                                        break;
+                                    case "Delete":
+                                        <span class="badge bg-danger">Exclusão</span>
+                                        break;
+                                    default:
+                                        <span class="badge bg-secondary">@log.Action</span>
+                                        break;
+                                }
+                            </td>
+                            <td><small>@log.UserId</small></td>
+                            <td>@log.UserEmail</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-secondary"
+                                        type="button"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#detailModal-@log.CreatedAtAuditId.Replace("#", "_").Replace(":", "_").Replace(".", "_")">
+                                    Ver
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        @if (Model.Results.TotalPages > 1)
+        {
+            <nav aria-label="Navegação de páginas de auditoria">
+                <ul class="pagination justify-content-center">
+                    <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                        <a class="page-link"
+                           asp-controller="Audit" asp-action="Index"
+                           asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")"
+                           asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")"
+                           asp-route-entityType="@Model.EntityType"
+                           asp-route-userId="@Model.UserId"
+                           asp-route-page="@(Model.CurrentPage - 1)">
+                            Anterior
+                        </a>
+                    </li>
+
+                    @for (int i = 1; i <= Model.Results.TotalPages; i++)
+                    {
+                        var pageNum = i;
+                        // Show limited range of pages
+                        if (pageNum == 1 || pageNum == Model.Results.TotalPages ||
+                            (pageNum >= Model.CurrentPage - 2 && pageNum <= Model.CurrentPage + 2))
+                        {
+                            <li class="page-item @(pageNum == Model.CurrentPage ? "active" : "")">
+                                <a class="page-link"
+                                   asp-controller="Audit" asp-action="Index"
+                                   asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")"
+                                   asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")"
+                                   asp-route-entityType="@Model.EntityType"
+                                   asp-route-userId="@Model.UserId"
+                                   asp-route-page="@pageNum">
+                                    @pageNum
+                                </a>
+                            </li>
+                        }
+                        else if (pageNum == Model.CurrentPage - 3 || pageNum == Model.CurrentPage + 3)
+                        {
+                            <li class="page-item disabled"><span class="page-link">...</span></li>
+                        }
+                    }
+
+                    <li class="page-item @(Model.CurrentPage >= Model.Results.TotalPages ? "disabled" : "")">
+                        <a class="page-link"
+                           asp-controller="Audit" asp-action="Index"
+                           asp-route-startDate="@Model.StartDate?.ToString("yyyy-MM-dd")"
+                           asp-route-endDate="@Model.EndDate?.ToString("yyyy-MM-dd")"
+                           asp-route-entityType="@Model.EntityType"
+                           asp-route-userId="@Model.UserId"
+                           asp-route-page="@(Model.CurrentPage + 1)">
+                            Próxima
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        }
+
+        <p class="text-muted text-center">
+            Exibindo página @Model.Results.CurrentPage de @Model.Results.TotalPages
+            (@Model.Results.TotalItems registro(s) no total)
+        </p>
+
+        <!-- Detail Modals -->
+        @foreach (var log in Model.Results.Items)
+        {
+            var modalId = "detailModal-" + log.CreatedAtAuditId.Replace("#", "_").Replace(":", "_").Replace(".", "_");
+            <div class="modal fade" id="@modalId" tabindex="-1" aria-labelledby="@(modalId)Label" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="@(modalId)Label">
+                                Detalhes da Auditoria — @log.Action em @log.EntityTypeEntityId
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <h6>Valores Anteriores (OldValues)</h6>
+                                    <pre class="bg-light p-2 rounded" style="max-height: 300px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;">@(log.OldValues ?? "—")</pre>
+                                </div>
+                                <div class="col-md-6">
+                                    <h6>Valores Novos (NewValues)</h6>
+                                    <pre class="bg-light p-2 rounded" style="max-height: 300px; overflow-y: auto; white-space: pre-wrap; word-break: break-all;">@(log.NewValues ?? "—")</pre>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</div>

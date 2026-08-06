@@ -1,0 +1,169 @@
+@model ProductManagerAws.Web.Services.DashboardData
+@{
+    ViewData["Title"] = "Dashboard";
+    var isAdmin = (bool)(ViewBag.IsAdmin ?? false);
+}
+
+<div class="container-fluid mt-4">
+    <h2 class="mb-4">Dashboard</h2>
+
+    <!-- Indicator Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-xl-4 col-md-6 col-sm-12">
+            <div class="card border-success h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Produtos Ativos</h6>
+                    <p class="display-6 fw-bold text-success">@Model.TotalActiveProducts</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4 col-md-6 col-sm-12">
+            <div class="card border-secondary h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Produtos Inativos</h6>
+                    <p class="display-6 fw-bold text-secondary">@Model.TotalInactiveProducts</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4 col-md-6 col-sm-12">
+            <div class="card border-danger h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Sem Estoque</h6>
+                    <p class="display-6 fw-bold text-danger">@Model.TotalOutOfStockProducts</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4 col-md-6 col-sm-12">
+            <div class="card border-warning h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Estoque Baixo</h6>
+                    <p class="display-6 fw-bold text-warning">@Model.TotalLowStockProducts</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4 col-md-6 col-sm-12">
+            <div class="card border-info h-100">
+                <div class="card-body text-center">
+                    <h6 class="card-title text-muted">Categorias</h6>
+                    <p class="display-6 fw-bold text-info">@Model.TotalCategories</p>
+                </div>
+            </div>
+        </div>
+
+        @if (isAdmin && Model.TotalUsers.HasValue)
+        {
+            <div class="col-xl-4 col-md-6 col-sm-12">
+                <div class="card border-primary h-100">
+                    <div class="card-body text-center">
+                        <h6 class="card-title text-muted">Usuários Cadastrados</h6>
+                        <p class="display-6 fw-bold text-primary">@Model.TotalUsers.Value</p>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Admin-only sections: Recent Changes and Recent Products -->
+    @if (isAdmin)
+    {
+        <div class="row g-3">
+            <!-- Last 10 Changes -->
+            <div class="col-lg-6 col-12">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5 class="mb-0">Últimas 10 Alterações</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (Model.RecentChanges != null && Model.RecentChanges.Count > 0)
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover mb-0">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Data</th>
+                                            <th>Usuário</th>
+                                            <th>Descrição</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var change in Model.RecentChanges)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    @if (DateTime.TryParse(change.Date, out var changeDate))
+                                                    {
+                                                        @changeDate.ToString("dd/MM/yyyy HH:mm")
+                                                    }
+                                                    else
+                                                    {
+                                                        @change.Date
+                                                    }
+                                                </td>
+                                                <td>@change.UserEmail</td>
+                                                <td>@change.Description</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="p-3 text-muted text-center">
+                                Nenhuma alteração recente encontrada.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Last 10 Products -->
+            <div class="col-lg-6 col-12">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <h5 class="mb-0">Últimos 10 Produtos Cadastrados</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (Model.RecentProducts != null && Model.RecentProducts.Count > 0)
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-striped table-hover mb-0">
+                                    <thead class="table-dark">
+                                        <tr>
+                                            <th>Produto</th>
+                                            <th>Data de Cadastro</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var product in Model.RecentProducts)
+                                        {
+                                            <tr>
+                                                <td>@product.Name</td>
+                                                <td>
+                                                    @if (DateTime.TryParse(product.CreatedAt, out var productDate))
+                                                    {
+                                                        @productDate.ToString("dd/MM/yyyy HH:mm")
+                                                    }
+                                                    else
+                                                    {
+                                                        @product.CreatedAt
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="p-3 text-muted text-center">
+                                Nenhum produto cadastrado recentemente.
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>

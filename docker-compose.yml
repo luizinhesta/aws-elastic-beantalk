@@ -1,0 +1,43 @@
+version: "3.8"
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=local
+      - AWS_SECRET_ACCESS_KEY=local
+      - DYNAMODB_SERVICE_URL=http://dynamodb-local:8000
+      - DYNAMODB_USERS_TABLE=dev-ProductManager-Users
+      - DYNAMODB_PRODUCTS_TABLE=dev-ProductManager-Products
+      - DYNAMODB_STOCK_TABLE=dev-ProductManager-StockMovements
+      - DYNAMODB_AUDIT_TABLE=dev-ProductManager-AuditLogs
+      - S3_PRODUCTS_BUCKET=dev-product-manager-images
+      - S3_SERVICE_URL=http://localstack:4566
+      - INITIAL_ADMIN_NAME=Admin
+      - INITIAL_ADMIN_EMAIL=admin@localhost.com
+      - INITIAL_ADMIN_PASSWORD=Admin@123456!
+    depends_on:
+      - dynamodb-local
+      - localstack
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    ports:
+      - "8000:8000"
+    command: "-jar DynamoDBLocal.jar -sharedDb -inMemory"
+
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3
+      - DEFAULT_REGION=us-east-1
+      - AWS_DEFAULT_REGION=us-east-1
