@@ -1,26 +1,28 @@
-# Implantação na AWS — Guia Detalhado Passo a Passo
+# Implantação na AWS — Guia Completo Passo a Passo
 
-Guia completo para implantação do **Product Manager AWS** utilizando o **Console AWS**. Cada seção descreve exatamente o que clicar, preencher e configurar.
+Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Beanstalk** com Docker.
+
+> ⚠️ Este guia incorpora correções de problemas reais encontrados durante o deploy. Siga cada etapa com atenção para evitar os mesmos erros.
 
 ---
 
 ## Pré-requisitos
 
-Antes de começar, você precisa:
-
 - Uma **conta AWS** ativa com permissões de administrador
 - O **código-fonte** do projeto (este repositório)
-- Um **domínio** ou estar disposto a usar o domínio padrão do Elastic Beanstalk
-- **AWS CLI** instalado localmente (opcional, para deploy via linha de comando)
+- **AWS CLI** instalado localmente
+- **PowerShell** (Windows) para criação do ZIP de deploy
+- Um **domínio** configurado no Route 53 (ex: `dev.inhesta.net`)
 
-### Valores que você definirá
+### Valores de Referência
 
-| Placeholder | Significado | Exemplo |
-|-------------|-------------|---------|
-| `{env}` | Ambiente (dev, staging, prod) | `prod` |
+| Placeholder | Significado | Exemplo usado neste guia |
+|-------------|-------------|--------------------------|
+| `{env}` | Ambiente | `prod` |
 | `{region}` | Região AWS | `us-east-1` |
-| `{account-id}` | ID da sua conta AWS (12 dígitos) | `123456789012` |
-| `{bucket-name}` | Nome do bucket S3 | `prod-product-manager-aws-123456789012` |
+| `{account-id}` | ID da conta AWS | `377235609325` |
+| `{bucket-name}` | Nome do bucket S3 | `prod-product-manager-aws-377235609325` |
+| `{domain}` | Domínio da aplicação | `dev.inhesta.net` |
 
 ---
 
@@ -31,11 +33,26 @@ Antes de começar, você precisa:
 3. [Criar IAM Role e Política](#3-criar-iam-role-e-política)
 4. [Criar Instance Profile](#4-criar-instance-profile)
 5. [Criar Aplicação no Elastic Beanstalk](#5-criar-aplicação-no-elastic-beanstalk)
-6. [Configurar Variáveis de Ambiente](#6-configurar-variáveis-de-ambiente)
-7. [Fazer o Deploy](#7-fazer-o-deploy)
-8. [Configurar HTTPS (Opcional)](#8-configurar-https-opcional)
-9. [Verificação Pós-Implantação](#9-verificação-pós-implantação)
-10. [Troubleshooting](#10-troubleshooting)
+6. [Configurar Variáveis de Ambiente (via AWS CLI)](#6-configurar-variáveis-de-ambiente-via-aws-cli)
+7. [Criar o ZIP de Deploy (ATENÇÃO — Windows)](#7-criar-o-zip-de-deploy-atenção--windows)
+8. [Fazer o Deploy](#8-fazer-o-deploy)
+9. [Configurar HTTPS (OBRIGATÓRIO)](#9-configurar-https-obrigatório)
+10. [Configurar DNS no Route 53](#10-configurar-dns-no-route-53)
+11. [Verificação Pós-Implantação](#11-verificação-pós-implantação)
+12. [Troubleshooting](#12-troubleshooting)
+
+---
+
+## ⚡ Problemas Conhecidos (Leia Antes de Começar)
+
+| # | Problema | Impacto | Solução |
+|---|----------|---------|---------|
+| 1 | `Compress-Archive` do PowerShell usa barras invertidas (`\`) nos caminhos | Linux não extrai o ZIP corretamente | Usar script .NET com `System.IO.Compression` |
+| 2 | `Compress-Archive` pode pular arquivos sem extensão (ex: `Dockerfile`) | Deploy falha pois não encontra o Dockerfile | Mesmo script .NET resolve |
+| 3 | Pasta `tests/` não incluída no ZIP | `dotnet restore` falha no Dockerfile (referência a `.csproj` dos testes) | Incluir `tests/` no ZIP |
+| 4 | Variáveis de ambiente via Console EB (legacy) não persistem | Aplicação inicia sem configuração | Usar AWS CLI (CloudShell) para setar variáveis |
+| 5 | Target Group com porta 8080 | Health check falha (Nginx escuta na 80) | Target Group na porta **80** |
+| 6 | Cookie `SecurePolicy.Always` sem HTTPS | Login não funciona (cookie não é enviado) | Configurar HTTPS **antes** de testar login |
 
 ---
 
@@ -44,128 +61,86 @@ Antes de começar, você precisa:
 ### Como acessar
 
 1. Abra o [Console AWS](https://console.aws.amazon.com/)
-2. Na barra de pesquisa superior, digite **DynamoDB** e clique no serviço
-3. No menu lateral esquerdo, clique em **Tables**
-4. Clique no botão **Create table** (canto superior direito)
+2. Na barra de pesquisa, digite **DynamoDB** e clique no serviço
+3. No menu lateral, clique em **Tables**
+4. Clique em **Create table**
 
 ### 1.1 Tabela de Usuários
-
-**Na tela "Create table":**
 
 | Campo | Valor |
 |-------|-------|
 | Table name | `prod-ProductManager-Users` |
-| Partition key | `UserId` → selecione tipo **String** |
-| Sort key | Deixe **vazio** (não marque "Add sort key") |
+| Partition key | `UserId` (String) |
+| Sort key | Deixe vazio |
 
-**Configurações da tabela (Table settings):**
-- Selecione **Customize settings**
-- Table class: **DynamoDB Standard**
-- Read/Write capacity settings: **On-demand**
-- Encryption at rest: **Owned by Amazon DynamoDB** (padrão)
+**Table settings:** Customize settings → On-demand → Create table.
 
-**Clique em "Create table".**
-
-**Agora crie o GSI:**
-1. Após a tabela ser criada, clique no nome dela na lista
-2. Vá na aba **Indexes**
-3. Clique em **Create index**
-4. Preencha:
-   - Partition key: `EmailNormalized` (String)
-   - Sort key: deixe vazio
-   - Index name: `EmailNormalized-index`
-   - Attribute projections: **All**
-5. Clique em **Create index**
+**GSI (após tabela criada):**
+1. Clique na tabela > aba **Indexes** > **Create index**
+2. Partition key: `EmailNormalized` (String)
+3. Index name: `EmailNormalized-index`
+4. Projections: **All**
+5. Create index
 
 ---
 
 ### 1.2 Tabela de Produtos
 
-**Volte para Tables > Create table:**
-
 | Campo | Valor |
 |-------|-------|
 | Table name | `prod-ProductManager-Products` |
-| Partition key | `ProductId` → tipo **String** |
+| Partition key | `ProductId` (String) |
 | Sort key | Deixe vazio |
 
-**Table settings:** On-demand (mesmo do anterior).
+**Table settings:** On-demand → Create table.
 
-**Clique em "Create table".**
+**Crie 3 GSIs (um por vez, aguarde "Active" entre cada):**
 
-**Crie 3 GSIs (um por vez):**
+| GSI | Partition Key | Index Name |
+|-----|--------------|------------|
+| 1 | `Sku` (String) | `Sku-index` |
+| 2 | `Name` (String) | `Name-index` |
+| 3 | `Category` (String) | `Category-index` |
 
-Vá na tabela > aba **Indexes** > **Create index**:
-
-**GSI 1:**
-| Campo | Valor |
-|-------|-------|
-| Partition key | `Sku` (String) |
-| Index name | `Sku-index` |
-| Projections | All |
-
-**GSI 2:**
-| Campo | Valor |
-|-------|-------|
-| Partition key | `Name` (String) |
-| Index name | `Name-index` |
-| Projections | All |
-
-**GSI 3:**
-| Campo | Valor |
-|-------|-------|
-| Partition key | `Category` (String) |
-| Index name | `Category-index` |
-| Projections | All |
-
-> ⚠️ Crie cada GSI separadamente. Aguarde o status "Active" antes de criar o próximo.
+Todos com Projections: **All**.
 
 ---
 
 ### 1.3 Tabela de Movimentações de Estoque
 
-**Tables > Create table:**
-
 | Campo | Valor |
 |-------|-------|
 | Table name | `prod-ProductManager-StockMovements` |
-| Partition key | `ProductId` → tipo **String** |
-| Sort key | ✅ Marque "Add sort key" → `CreatedAtMovementId` → tipo **String** |
+| Partition key | `ProductId` (String) |
+| Sort key | `CreatedAtMovementId` (String) ✅ Marque "Add sort key" |
 
-**Table settings:** On-demand.
+**Table settings:** On-demand → Create table. Nenhum GSI necessário.
 
-**Clique em "Create table".** Nenhum GSI necessário.
-
-> O sort key usa o formato `2024-01-15T10:30:00.000Z#uuid-da-movimentacao`. Isso permite ordenação cronológica automática.
+> O sort key usa formato `2024-01-15T10:30:00.000Z#uuid` para ordenação cronológica automática.
 
 ---
 
 ### 1.4 Tabela de Auditoria
 
-**Tables > Create table:**
-
 | Campo | Valor |
 |-------|-------|
 | Table name | `prod-ProductManager-AuditLogs` |
-| Partition key | `EntityTypeEntityId` → tipo **String** |
-| Sort key | ✅ `CreatedAtAuditId` → tipo **String** |
+| Partition key | `EntityTypeEntityId` (String) |
+| Sort key | `CreatedAtAuditId` (String) ✅ |
 
-**Table settings:** On-demand.
+**Table settings:** On-demand → Create table.
 
-**Clique em "Create table".**
-
-**Crie o GSI:**
+**GSI:**
 1. Tabela > aba **Indexes** > **Create index**
-2. Preencha:
-   - Partition key: `DatePartition` (String)
-   - Sort key: `CreatedAt` (String)
-   - Index name: `CreatedAt-index`
-   - Projections: **All**
-3. Clique em **Create index**
+2. Partition key: `DatePartition` (String)
+3. Sort key: `CreatedAt` (String)
+4. Index name: `CreatedAt-index`
+5. Projections: **All**
+6. Create index
 
 ---
 
-### Resumo das Tabelas Criadas
+### Resumo das Tabelas
 
 | Tabela | PK | SK | GSIs |
 |--------|----|----|------|
@@ -180,33 +155,23 @@ Vá na tabela > aba **Indexes** > **Create index**:
 
 ### Como acessar
 
-1. Na barra de pesquisa do Console AWS, digite **S3** e clique no serviço
+1. Pesquise **S3** no Console AWS
 2. Clique em **Create bucket**
 
-### Passo a passo na tela "Create bucket"
+### Configuração
 
 | Campo | Valor |
 |-------|-------|
-| Bucket name | `prod-product-manager-aws-123456789012` (substitua pelo seu account-id) |
-| AWS Region | Selecione a mesma região das tabelas DynamoDB (ex: `US East (N. Virginia) us-east-1`) |
+| Bucket name | `prod-product-manager-aws-377235609325` |
+| AWS Region | `us-east-1` (mesma região das tabelas) |
+| Object Ownership | ACLs disabled (recommended) |
+| Block Public Access | ✅ Block **all** public access |
+| Bucket Versioning | Enable |
+| Encryption | SSE-S3 com Bucket Key habilitado |
 
-**Object Ownership:**
-- Selecione **ACLs disabled (recommended)**
+Clique em **Create bucket**.
 
-**Block Public Access settings for this bucket:**
-- ✅ Marque **Block all public access** (todas as 4 opções marcadas)
-- ✅ Marque o checkbox de confirmação "I acknowledge..."
-
-**Bucket Versioning:**
-- Selecione **Enable** (permite recuperar arquivos deletados acidentalmente)
-
-**Default encryption:**
-- Encryption type: **Server-side encryption with Amazon S3 managed keys (SSE-S3)**
-- Bucket Key: **Enable**
-
-**Clique em "Create bucket".**
-
-> O bucket será privado. A aplicação usa URLs pré-assinadas para permitir o acesso temporário às imagens. As pastas `data-protection-keys/` e `products/` serão criadas automaticamente pela aplicação.
+> O bucket é privado. A aplicação usa URLs pré-assinadas para acesso temporário às imagens. As pastas `data-protection-keys/` e `products/` serão criadas automaticamente.
 
 ---
 
@@ -214,11 +179,8 @@ Vá na tabela > aba **Indexes** > **Create index**:
 
 ### 3.1 Criar a Política Customizada
 
-1. Na barra de pesquisa, digite **IAM** e clique no serviço
-2. No menu lateral, clique em **Policies**
-3. Clique em **Create policy**
-4. Selecione a aba **JSON** (canto superior direito do editor)
-5. Apague o conteúdo padrão e cole o JSON abaixo:
+1. Pesquise **IAM** > menu lateral **Policies** > **Create policy**
+2. Aba **JSON**, cole:
 
 ```json
 {
@@ -243,8 +205,8 @@ Vá na tabela > aba **Indexes** > **Create index**:
         "dynamodb:ConditionCheckItem"
       ],
       "Resource": [
-        "arn:aws:dynamodb:us-east-1:123456789012:table/prod-ProductManager-*",
-        "arn:aws:dynamodb:us-east-1:123456789012:table/prod-ProductManager-*/index/*"
+        "arn:aws:dynamodb:us-east-1:377235609325:table/prod-ProductManager-*",
+        "arn:aws:dynamodb:us-east-1:377235609325:table/prod-ProductManager-*/index/*"
       ]
     },
     {
@@ -258,8 +220,8 @@ Vá na tabela > aba **Indexes** > **Create index**:
         "s3:GetBucketLocation"
       ],
       "Resource": [
-        "arn:aws:s3:::prod-product-manager-aws-123456789012",
-        "arn:aws:s3:::prod-product-manager-aws-123456789012/*"
+        "arn:aws:s3:::prod-product-manager-aws-377235609325",
+        "arn:aws:s3:::prod-product-manager-aws-377235609325/*"
       ]
     },
     {
@@ -272,60 +234,55 @@ Vá na tabela > aba **Indexes** > **Create index**:
         "logs:DescribeLogGroups",
         "logs:DescribeLogStreams"
       ],
-      "Resource": "arn:aws:logs:us-east-1:123456789012:log-group:/aws/elasticbeanstalk/*"
+      "Resource": "arn:aws:logs:us-east-1:377235609325:log-group:/aws/elasticbeanstalk/*"
     }
   ]
 }
 ```
 
-> ⚠️ **IMPORTANTE:** Substitua `us-east-1` pela sua região, `123456789012` pelo seu Account ID, e `prod-product-manager-aws-123456789012` pelo nome real do seu bucket.
+> ⚠️ Substitua `us-east-1` pela sua região e `377235609325` pelo seu Account ID se forem diferentes.
 
-6. Clique em **Next**
-7. Preencha:
-   - Policy name: `ProductManagerAws-prod-Policy`
-   - Description: `Permissões para a aplicação Product Manager AWS (DynamoDB, S3, CloudWatch)`
-8. Clique em **Create policy**
+3. Next > Policy name: `ProductManagerAws-prod-Policy`
+4. Create policy
 
 ---
 
 ### 3.2 Criar a IAM Role
 
-1. No menu lateral do IAM, clique em **Roles**
-2. Clique em **Create role**
+1. IAM > menu lateral **Roles** > **Create role**
 
-**Step 1 — Select trusted entity:**
-- Trusted entity type: **AWS service**
+**Step 1 — Trusted entity:**
+- Type: **AWS service**
 - Use case: **EC2**
-- Clique em **Next**
+- Next
 
-**Step 2 — Add permissions:**
-- Na barra de pesquisa, busque e marque:
-  - ✅ `AWSElasticBeanstalkWebTier`
-  - ✅ `AWSElasticBeanstalkMulticontainerDocker` (opcional, para futuro)
-  - ✅ `ProductManagerAws-prod-Policy` (a política que você criou no passo anterior)
-- Clique em **Next**
+**Step 2 — Permissions:**
+Busque e marque:
+- ✅ `AWSElasticBeanstalkWebTier`
+- ✅ `AWSElasticBeanstalkMulticontainerDocker`
+- ✅ `ProductManagerAws-prod-Policy`
+- Next
 
-**Step 3 — Name, review and create:**
+**Step 3 — Name:**
 - Role name: `ProductManagerAws-prod-EC2-Role`
-- Description: `Role para instâncias EC2 do Product Manager AWS`
-- Clique em **Create role**
+- Create role
 
 ---
 
 ## 4. Criar Instance Profile
 
-> O Elastic Beanstalk precisa de um **Instance Profile** associado à role. Se você criou a role pelo console, o Instance Profile é criado automaticamente com o mesmo nome. Verifique:
+> Ao criar a role pelo console, o Instance Profile é criado automaticamente. Verifique:
 
-1. No IAM, vá em **Roles**
-2. Pesquise `ProductManagerAws-prod-EC2-Role`
-3. Clique nela e verifique se na seção **Instance profile ARN** aparece algo como:
-   `arn:aws:iam::123456789012:instance-profile/ProductManagerAws-prod-EC2-Role`
+1. IAM > Roles > pesquise `ProductManagerAws-prod-EC2-Role`
+2. Confirme que existe **Instance profile ARN**: `arn:aws:iam::377235609325:instance-profile/ProductManagerAws-prod-EC2-Role`
 
-Se sim, está pronto. Se não, crie via AWS CLI:
+Se não existir, crie via AWS CLI:
 
 ```bash
 aws iam create-instance-profile --instance-profile-name ProductManagerAws-prod-EC2-Role
-aws iam add-role-to-instance-profile --instance-profile-name ProductManagerAws-prod-EC2-Role --role-name ProductManagerAws-prod-EC2-Role
+aws iam add-role-to-instance-profile \
+  --instance-profile-name ProductManagerAws-prod-EC2-Role \
+  --role-name ProductManagerAws-prod-EC2-Role
 ```
 
 ---
@@ -334,315 +291,398 @@ aws iam add-role-to-instance-profile --instance-profile-name ProductManagerAws-p
 
 ### Como acessar
 
-1. Na barra de pesquisa, digite **Elastic Beanstalk** e clique no serviço
-2. Clique em **Create application** (ou **Create environment** se já tiver aplicações)
+1. Pesquise **Elastic Beanstalk** no Console
+2. Clique em **Create application** (ou **Create environment**)
 
 ### Step 1 — Configure environment
 
-**Environment tier:**
-- Selecione **Web server environment**
-
-**Application information:**
 | Campo | Valor |
 |-------|-------|
+| Environment tier | Web server environment |
 | Application name | `ProductManagerAws` |
-| Environment name | `ProductManagerAws-prod` (preenchido automaticamente) |
-
-**Platform:**
-| Campo | Valor |
-|-------|-------|
+| Environment name | `ProductManagerAws-prod` |
 | Platform | **Docker** |
-| Platform branch | **Docker running on 64bit Amazon Linux 2023** |
-| Platform version | Selecione a mais recente |
+| Platform branch | Docker running on 64bit Amazon Linux 2023 |
+| Platform version | Mais recente |
+| Application code | Upload your code (selecione o ZIP — veja seção 7) |
+| Presets | **High availability** |
 
-**Application code:**
-- Selecione **Upload your code**
-- Version label: `v1.0.0`
-- Source: **Local file**
-- Clique em **Choose file** e selecione o arquivo ZIP do deploy (veja seção 7)
-
-**Presets:**
-- Selecione **High availability** (para load balancer + múltiplas instâncias)
-
-Clique em **Next**.
-
----
+Next.
 
 ### Step 2 — Configure service access
 
 | Campo | Valor |
 |-------|-------|
-| Service role | Selecione **Create and use new service role** ou use `aws-elasticbeanstalk-service-role` existente |
-| EC2 key pair | Selecione um key pair existente (ou crie um novo) — para acesso SSH de emergência |
-| EC2 instance profile | **ProductManagerAws-prod-EC2-Role** (a role que você criou) |
+| Service role | `aws-elasticbeanstalk-service-role` (ou crie nova) |
+| EC2 key pair | Selecione um existente (para SSH de emergência) |
+| EC2 instance profile | **ProductManagerAws-prod-EC2-Role** |
 
-Clique em **Next**.
+Next.
 
----
+### Step 3 — Networking, database, and tags
 
-### Step 3 — Set up networking, database, and tags
+- **VPC:** VPC padrão
+- **Subnets:** Marque pelo menos 2 em AZs diferentes
+- **Public IP:** ✅ Ativado
+- **Database:** Não configure (usamos DynamoDB)
+- **Tags:** `Environment=prod`, `Application=ProductManagerAws`
 
-**VPC:**
-- Selecione a VPC padrão (ou uma VPC customizada)
+Next.
 
-**Instance settings:**
-- Marque pelo menos **2 subnets** em zonas de disponibilidade diferentes (para alta disponibilidade)
-- Public IP address: ✅ Ativado
-
-**Database:**
-- Não configure banco de dados aqui (usamos DynamoDB)
-
-**Tags (opcional):**
-| Key | Value |
-|-----|-------|
-| Environment | prod |
-| Application | ProductManagerAws |
-
-Clique em **Next**.
-
----
-
-### Step 4 — Configure instance traffic and scaling
+### Step 4 — Instance traffic and scaling
 
 **Instances:**
 | Campo | Valor |
 |-------|-------|
-| Root volume type | General Purpose 3 (gp3) |
-| Size | 20 GB |
-| Instance type | `t3.small` (mínimo recomendado) |
+| Root volume | gp3, 20 GB |
+| Instance type | `t3.small` |
 
 **Capacity:**
 | Campo | Valor |
 |-------|-------|
-| Environment type | **Load balanced** |
+| Environment type | Load balanced |
 | Min instances | 2 |
 | Max instances | 4 |
 
-**Scaling triggers (opcional):**
-- Metric: CPUUtilization
-- Upper threshold: 70%
-- Lower threshold: 30%
-
-**Load balancer type:**
-- Selecione **Application Load Balancer**
-- Dedicated: ✅
-
-**Load balancer settings:**
+**Load balancer:**
+- Tipo: **Application Load Balancer** (Dedicated)
 - Visibility: **Public**
 
 **Listeners:**
-- Port 80 (HTTP) — já configurado por padrão
-- (HTTPS será configurado depois, na seção 8)
-
-**Processes (Health check):**
-1. Clique no processo **default**
-2. Configure:
-   | Campo | Valor |
-   |-------|-------|
-   | Health check path | `/health` |
-   | Port | 8080 |
-   | Protocol | HTTP |
-   | Interval | 15 segundos |
-   | Healthy threshold | 3 |
-   | Unhealthy threshold | 5 |
-
-**Stickiness:**
-- ❌ **Desabilitado** (aplicação stateless — Data Protection compartilhado via S3)
-
-Clique em **Next**.
+- Port 80 (HTTP) — padrão
+- (HTTPS será adicionado na seção 9)
 
 ---
 
-### Step 5 — Configure updates, monitoring, and logging
+### ⚠️ IMPORTANTE: Configuração do Health Check (Target Group)
 
-**Health reporting:**
-- System: **Enhanced**
+> **ERRO COMUM:** O Target Group deve apontar para a porta **80** (Nginx), NÃO para 8080.
+>
+> O Elastic Beanstalk coloca um Nginx como reverse proxy na frente do container.
+> O tráfego flui assim: ALB → porta 80 (Nginx na EC2) → porta 8080 (container Docker).
 
-**Managed platform updates:**
-- ✅ Enabled
-- Update level: Minor and patch
-- Window: Escolha horário de baixa demanda (ex: domingo 03:00 UTC)
+**Processes (clique no processo "default"):**
 
-**Rolling updates and deployments:**
 | Campo | Valor |
 |-------|-------|
-| Deployment policy | **Rolling** |
-| Batch size type | Percentage |
-| Batch size | 50% |
+| Health check path | `/health` |
+| Port | **80** |
+| Protocol | **HTTP** |
+| Interval | 15 segundos |
+| Healthy threshold | 3 |
+| Unhealthy threshold | 5 |
 
-**Platform software:**
-- Proxy server: **Nginx** (padrão)
-- Container options > Container port: **8080**
+> ❌ **NÃO** use porta 8080 aqui. O ALB fala com o Nginx (porta 80), que encaminha para o container (8080).
 
-Clique em **Next**.
+**Stickiness:** ❌ Desabilitado (aplicação stateless via Data Protection no S3).
 
----
+Next.
+
+### Step 5 — Updates, monitoring, and logging
+
+| Campo | Valor |
+|-------|-------|
+| Health reporting | Enhanced |
+| Managed updates | Enabled (Minor and patch) |
+| Deployment policy | Rolling (50%) |
+| Proxy server | Nginx (padrão) |
+
+Next.
 
 ### Step 6 — Review
 
-Revise todas as configurações e clique em **Submit**.
+Revise e clique em **Submit**.
 
-> ⏰ A criação do ambiente leva de 5 a 15 minutos. Aguarde o status ficar **Green (Ok)**.
-
----
-
-## 6. Configurar Variáveis de Ambiente
-
-### Como acessar
-
-1. No Elastic Beanstalk, clique no ambiente **ProductManagerAws-prod**
-2. No menu lateral, clique em **Configuration**
-3. Na seção **Updates, monitoring, and logging**, clique em **Edit**
-4. Role até **Environment properties**
-
-### Variáveis obrigatórias
-
-Adicione cada variável clicando em **Add environment property**:
-
-| Name | Value | Descrição |
-|------|-------|-----------|
-| `AWS_REGION` | `us-east-1` | Região dos recursos AWS |
-| `DYNAMODB_USERS_TABLE` | `prod-ProductManager-Users` | Nome exato da tabela de usuários |
-| `DYNAMODB_PRODUCTS_TABLE` | `prod-ProductManager-Products` | Nome exato da tabela de produtos |
-| `DYNAMODB_STOCK_TABLE` | `prod-ProductManager-StockMovements` | Nome exato da tabela de estoque |
-| `DYNAMODB_AUDIT_TABLE` | `prod-ProductManager-AuditLogs` | Nome exato da tabela de auditoria |
-| `S3_PRODUCTS_BUCKET` | `prod-product-manager-aws-123456789012` | Nome exato do bucket S3 |
-| `INITIAL_ADMIN_NAME` | `Administrador` | Nome do primeiro admin |
-| `INITIAL_ADMIN_EMAIL` | `admin@suaempresa.com` | Email do primeiro admin |
-| `INITIAL_ADMIN_PASSWORD` | `SuaSenhaForte@2024!` | Senha temporária (será trocada no 1º login) |
-| `ASPNETCORE_ENVIRONMENT` | `Production` | Ambiente da aplicação |
-
-5. Clique em **Apply** no canto inferior direito
-
-> ⚠️ O ambiente será reiniciado para aplicar as variáveis. Aguarde o status voltar a Green.
-
-> 💡 Após a primeira execução com sucesso (admin criado), remova as variáveis `INITIAL_ADMIN_*` por segurança.
+> ⏰ A criação leva 5-15 minutos. O ambiente pode ficar Red inicialmente (variáveis de ambiente ainda não configuradas). Isso é esperado.
 
 ---
 
-## 7. Fazer o Deploy
+## 6. Configurar Variáveis de Ambiente (via AWS CLI)
 
-### Opção A: Upload via Console (mais simples)
+### ⚠️ POR QUE NÃO USAR O CONSOLE
 
-**Preparar o arquivo ZIP:**
+> Existe um bug conhecido no console legado do Elastic Beanstalk onde as variáveis de ambiente configuradas via UI **não persistem** após aplicar. Você salva, o ambiente reinicia, mas as variáveis somem.
+>
+> **Solução:** Use o **AWS CLI** (pode ser via **CloudShell** no próprio Console AWS).
 
-No seu computador, crie um ZIP contendo:
+### Usando CloudShell
+
+1. No Console AWS, clique no ícone **CloudShell** (terminal) no canto superior direito da barra de navegação
+2. Aguarde o terminal iniciar
+3. Execute o comando abaixo (ajuste os valores):
+
+```bash
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --option-settings \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=AWS_REGION,Value=us-east-1 \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_USERS_TABLE,Value=prod-ProductManager-Users \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_PRODUCTS_TABLE,Value=prod-ProductManager-Products \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_STOCK_TABLE,Value=prod-ProductManager-StockMovements \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_AUDIT_TABLE,Value=prod-ProductManager-AuditLogs \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value=prod-product-manager-aws-377235609325 \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME,Value=Administrador \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL,Value=admin@suaempresa.com \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_PASSWORD,Value='SuaSenhaForte@2024!' \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=ASPNETCORE_ENVIRONMENT,Value=Production
+```
+
+> ⚠️ Substitua `admin@suaempresa.com` e `SuaSenhaForte@2024!` pelos valores desejados.
+
+### Verificar que as variáveis foram aplicadas
+
+```bash
+aws elasticbeanstalk describe-configuration-settings \
+  --application-name ProductManagerAws \
+  --environment-name ProductManagerAws-prod \
+  --query "ConfigurationSettings[0].OptionSettings[?Namespace=='aws:elasticbeanstalk:application:environment'].[OptionName,Value]" \
+  --output table
+```
+
+> O ambiente será reiniciado automaticamente. Aguarde status Green.
+
+### Remover variáveis do admin (após primeiro login bem-sucedido)
+
+```bash
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --options-to-remove \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_PASSWORD
+```
+
+---
+
+## 7. Criar o ZIP de Deploy (ATENÇÃO — Windows)
+
+### ❌ NÃO USE `Compress-Archive`
+
+> **PROBLEMA CRÍTICO:** O cmdlet `Compress-Archive` do PowerShell cria ZIPs com separadores de caminho `\` (backslash). Quando o Elastic Beanstalk (Linux) extrai o ZIP, os caminhos ficam incorretos e o build falha.
+>
+> Além disso, `Compress-Archive` pode **silenciosamente pular** arquivos sem extensão como `Dockerfile`.
+
+### ✅ Script Correto (usa System.IO.Compression com forward slashes)
+
+Execute este script PowerShell **na raiz do repositório**:
+
+```powershell
+Add-Type -AssemblyName System.IO.Compression
+
+$zipPath = "deploy.zip"
+$rootPath = (Get-Location).Path
+
+Remove-Item $zipPath -ErrorAction SilentlyContinue
+$zipStream = [System.IO.File]::Create("$rootPath\$zipPath")
+$zip = New-Object System.IO.Compression.ZipArchive($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)
+
+function Add-FileToZip($zip, $filePath, $entryName) {
+    $entry = $zip.CreateEntry($entryName)
+    $entryStream = $entry.Open()
+    $fileStream = [System.IO.File]::OpenRead($filePath)
+    $fileStream.CopyTo($entryStream)
+    $fileStream.Close()
+    $entryStream.Close()
+}
+
+# Arquivos na raiz
+Add-FileToZip $zip "$rootPath\Dockerfile" "Dockerfile"
+Add-FileToZip $zip "$rootPath\Dockerrun.aws.json" "Dockerrun.aws.json"
+Add-FileToZip $zip "$rootPath\ProductManagerAws.sln" "ProductManagerAws.sln"
+
+# Pasta src (código da aplicação)
+Get-ChildItem "$rootPath\src" -Recurse -File | ForEach-Object {
+    $relativePath = $_.FullName.Substring($rootPath.Length + 1).Replace('\', '/')
+    Add-FileToZip $zip $_.FullName $relativePath
+}
+
+# Pasta tests (OBRIGATÓRIO - referenciada no Dockerfile)
+Get-ChildItem "$rootPath\tests" -Recurse -File | ForEach-Object {
+    $relativePath = $_.FullName.Substring($rootPath.Length + 1).Replace('\', '/')
+    Add-FileToZip $zip $_.FullName $relativePath
+}
+
+$zip.Dispose()
+$zipStream.Close()
+Write-Host "deploy.zip criado com sucesso!"
+```
+
+### Por que a pasta `tests/` é obrigatória?
+
+O `Dockerfile` contém estas linhas:
+
+```dockerfile
+COPY tests/ProductManagerAws.UnitTests/ProductManagerAws.UnitTests.csproj tests/ProductManagerAws.UnitTests/
+COPY tests/ProductManagerAws.IntegrationTests/ProductManagerAws.IntegrationTests.csproj tests/ProductManagerAws.IntegrationTests/
+```
+
+Se `tests/` não estiver no ZIP, `dotnet restore` falhará porque o `.sln` referencia esses projetos.
+
+### Estrutura Esperada do ZIP
 
 ```
 deploy.zip
-├── Dockerfile
-├── Dockerrun.aws.json
-├── ProductManagerAws.sln
-└── src/
-    └── ProductManagerAws.Web/
-        └── (todos os arquivos do projeto)
+├── Dockerfile              (raiz)
+├── Dockerrun.aws.json      (raiz)
+├── ProductManagerAws.sln   (raiz)
+├── src/
+│   └── ProductManagerAws.Web/
+│       ├── ProductManagerAws.Web.csproj
+│       ├── Program.cs
+│       └── ... (todos os arquivos)
+└── tests/
+    ├── ProductManagerAws.UnitTests/
+    │   └── ... (todos os arquivos)
+    └── ProductManagerAws.IntegrationTests/
+        └── ... (todos os arquivos)
 ```
 
-**Como criar o ZIP (Windows PowerShell):**
+### Verificar o conteúdo do ZIP
 
 ```powershell
-# Na raiz do repositório:
-Compress-Archive -Path Dockerfile, Dockerrun.aws.json, ProductManagerAws.sln, src -DestinationPath deploy.zip -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead("$PWD\deploy.zip")
+$zip.Entries | Select-Object FullName | Format-Table
+$zip.Dispose()
 ```
 
-**Fazer o upload:**
-1. No ambiente Elastic Beanstalk, clique em **Upload and deploy**
-2. Clique em **Choose file** e selecione `deploy.zip`
-3. Version label: `v1.0.0` (ou o número da versão)
-4. Clique em **Deploy**
-
-> ⏰ O deploy leva de 3 a 10 minutos.
+Confirme que:
+- ✅ Os caminhos usam `/` (forward slash)
+- ✅ `Dockerfile` está na raiz
+- ✅ `tests/` está presente
+- ❌ Não deve ter `\` nos caminhos
 
 ---
 
-### Opção B: Deploy via AWS CLI (recomendado para CI/CD)
+## 8. Fazer o Deploy
+
+### Opção A: Upload via Console
+
+1. No Elastic Beanstalk, abra o ambiente **ProductManagerAws-prod**
+2. Clique em **Upload and deploy**
+3. Selecione o `deploy.zip` criado na seção anterior
+4. Version label: `v1.0.0`
+5. Clique em **Deploy**
+
+> ⏰ O deploy leva 3-10 minutos.
+
+### Opção B: Deploy via AWS CLI (CloudShell)
 
 ```bash
-# 1. Criar o ZIP
-zip -r deploy.zip Dockerfile Dockerrun.aws.json ProductManagerAws.sln src/
+# 1. Upload do ZIP para S3
+aws s3 cp deploy.zip s3://elasticbeanstalk-us-east-1-377235609325/deploy-v1.0.0.zip
 
-# 2. Upload para S3 (bucket de artefatos do EB)
-aws s3 cp deploy.zip s3://elasticbeanstalk-us-east-1-123456789012/deploy-v1.0.0.zip
-
-# 3. Criar versão da aplicação
+# 2. Criar versão da aplicação
 aws elasticbeanstalk create-application-version \
   --application-name ProductManagerAws \
   --version-label v1.0.0 \
-  --source-bundle S3Bucket="elasticbeanstalk-us-east-1-123456789012",S3Key="deploy-v1.0.0.zip"
+  --source-bundle S3Bucket="elasticbeanstalk-us-east-1-377235609325",S3Key="deploy-v1.0.0.zip"
 
-# 4. Atualizar o ambiente
+# 3. Atualizar o ambiente
 aws elasticbeanstalk update-environment \
   --application-name ProductManagerAws \
   --environment-name ProductManagerAws-prod \
   --version-label v1.0.0
 ```
 
----
-
-### Opção C: Deploy via EB CLI (mais prático para desenvolvimento)
+### Opção C: Deploy via EB CLI
 
 ```bash
-# Instalar EB CLI
 pip install awsebcli
-
-# Inicializar (executar na raiz do repo)
 eb init ProductManagerAws --platform docker --region us-east-1
-
-# Deploy
 eb deploy ProductManagerAws-prod
 ```
 
 ---
 
-## 8. Configurar HTTPS (Opcional mas Recomendado)
+## 9. Configurar HTTPS (OBRIGATÓRIO)
 
-### 8.1 Criar Certificado SSL no ACM
+### ⚠️ Por que HTTPS é obrigatório?
+
+> A aplicação usa `CookieSecurePolicy.Always`, o que significa que cookies de autenticação **só são enviados em conexões HTTPS**. Sem HTTPS, o login **não funciona** — o cookie é setado mas o navegador não o envia de volta.
+>
+> **Alternativa temporária:** Se precisar testar sem HTTPS, altere no código `CookieSecurePolicy.Always` para `CookieSecurePolicy.SameAsRequest`. Mas isso **NÃO** é recomendado para produção.
+
+### 9.1 Criar Certificado SSL no ACM
 
 1. Pesquise **Certificate Manager** (ACM) no Console
-2. Clique em **Request** (ou **Request a certificate**)
-3. Selecione **Request a public certificate** > **Next**
-4. Domain names: `seudominio.com` e `*.seudominio.com` (wildcard)
+2. Clique em **Request**
+3. **Request a public certificate** > Next
+4. Domain names:
+   - `dev.inhesta.net`
+   - `*.dev.inhesta.net` (wildcard)
 5. Validation method: **DNS validation**
-6. Clique em **Request**
-7. Na lista de certificados, clique no certificado pendente
-8. Em "Domains", clique em **Create records in Route 53** (se usar Route 53) ou copie o CNAME para seu DNS
-9. Aguarde o status mudar para **Issued** (pode levar até 30 minutos)
+6. Request
 
-### 8.2 Adicionar Listener HTTPS no Load Balancer
+**Validar o certificado:**
+1. Clique no certificado pendente
+2. Em "Domains", clique em **Create records in Route 53**
+3. Aguarde status **Issued** (até 30 minutos)
 
-1. Volte ao Elastic Beanstalk > seu ambiente > **Configuration**
-2. Na seção **Instance traffic and scaling**, clique em **Edit**
-3. Em **Listeners**, clique em **Add listener**:
-   | Campo | Valor |
-   |-------|-------|
-   | Port | 443 |
-   | Protocol | HTTPS |
-   | SSL certificate | Selecione o certificado criado no ACM |
-   | SSL policy | `ELBSecurityPolicy-TLS13-1-2-2021-06` (mais seguro) |
-4. Clique em **Add**
-5. Clique em **Apply**
+### 9.2 Adicionar Listener HTTPS no Load Balancer
 
-### 8.3 Redirecionar HTTP para HTTPS (opcional)
+1. Elastic Beanstalk > ambiente > **Configuration**
+2. Seção **Instance traffic and scaling** > **Edit**
+3. Em **Listeners** > **Add listener**:
 
-No load balancer rules, configure uma regra para redirecionar porta 80 → 443:
+| Campo | Valor |
+|-------|-------|
+| Port | 443 |
+| Protocol | HTTPS |
+| SSL certificate | Selecione o certificado `*.dev.inhesta.net` |
+| SSL policy | `ELBSecurityPolicy-TLS13-1-2-2021-06` |
+
+4. Add > Apply
+
+### 9.3 Redirecionar HTTP para HTTPS
 
 1. Vá em **EC2** > **Load Balancers** > encontre o ALB do EB
-2. Aba **Listeners** > selecione HTTP:80 > **Edit rules**
-3. Remova a regra padrão e adicione:
+2. Aba **Listeners** > HTTP:80 > **Edit rules**
+3. Remova a regra padrão (forward) e adicione:
    - Action: **Redirect to** HTTPS, port 443, status 301
 4. Salve
 
+> Após esta configuração, todo tráfego HTTP será redirecionado para HTTPS automaticamente.
+
 ---
 
-## 9. Verificação Pós-Implantação
+## 10. Configurar DNS no Route 53
 
-Após o deploy concluir com status Green, execute as verificações:
+### 10.1 Criar Hosted Zone (se ainda não existir)
 
-### 9.1 Health Check
+1. Pesquise **Route 53** no Console
+2. **Hosted zones** > **Create hosted zone**
+3. Domain name: `dev.inhesta.net`
+4. Type: Public hosted zone
+5. Create
+
+### 10.2 Criar Registro para a Aplicação
+
+1. Na hosted zone, clique em **Create record**
+2. Configure:
+
+| Campo | Valor |
+|-------|-------|
+| Record name | deixe vazio (para `dev.inhesta.net`) ou use um subdomínio (ex: `app`) |
+| Record type | **A** |
+| Alias | ✅ Ativado |
+| Route traffic to | **Alias to Application and Classic Load Balancer** |
+| Region | US East (N. Virginia) |
+| Load balancer | Selecione o ALB do ambiente EB |
+
+3. Create record
+
+> Aguarde a propagação DNS (geralmente 1-5 minutos para Route 53).
+
+---
+
+## 11. Verificação Pós-Implantação
+
+### 11.1 Health Check
 
 ```bash
-# Liveness (deve retornar 200 em < 100ms)
-curl https://seu-ambiente.us-east-1.elasticbeanstalk.com/health
+# Liveness (deve retornar 200)
+curl https://dev.inhesta.net/health
 
 # Resposta esperada:
 # {"status":"healthy","application":"Product Manager AWS"}
@@ -650,140 +690,224 @@ curl https://seu-ambiente.us-east-1.elasticbeanstalk.com/health
 
 ```bash
 # Readiness (verifica DynamoDB, S3, configurações)
-curl https://seu-ambiente.us-east-1.elasticbeanstalk.com/health/ready
+curl https://dev.inhesta.net/health/ready
 
-# Resposta esperada (tudo saudável):
+# Resposta esperada:
 # {"status":"healthy","checks":[{"component":"configuration","status":"healthy"},{"component":"dynamodb","status":"healthy"},{"component":"s3","status":"healthy"}]}
 ```
 
-### 9.2 Login do Primeiro Administrador
+### 11.2 Login do Primeiro Administrador
 
-1. Acesse `https://seu-ambiente.us-east-1.elasticbeanstalk.com/account/login`
-2. Insira:
-   - Email: o valor de `INITIAL_ADMIN_EMAIL` que você configurou
-   - Senha: o valor de `INITIAL_ADMIN_PASSWORD` que você configurou
-3. Você será redirecionado para a tela de **troca de senha** (obrigatória no primeiro acesso)
-4. Defina uma nova senha segura (mínimo 8 caracteres)
-5. Após trocar, você será redirecionado ao Dashboard
+> ⚠️ HTTPS deve estar configurado antes deste passo (por causa do `CookieSecurePolicy.Always`).
 
-### 9.3 Verificar Dashboard
+1. Acesse `https://dev.inhesta.net/account/login`
+2. Email: valor de `INITIAL_ADMIN_EMAIL`
+3. Senha: valor de `INITIAL_ADMIN_PASSWORD`
+4. Será redirecionado para **troca de senha** (obrigatória no primeiro acesso)
+5. Defina nova senha (mínimo 8 caracteres)
+6. Será redirecionado ao Dashboard
 
-- Os indicadores devem mostrar "0" (nenhum produto cadastrado ainda)
-- O menu deve exibir: Dashboard, Produtos, Estoque, Usuários, Auditoria
+### 11.3 Verificar Dashboard
 
-### 9.4 Verificar API
+- Indicadores mostram "0" (nenhum produto cadastrado)
+- Menu: Dashboard, Produtos, Estoque, Usuários, Auditoria
+
+### 11.4 Remover Variáveis do Admin Inicial
+
+Após login bem-sucedido, execute via CloudShell:
 
 ```bash
-# Deve retornar 401 (não autenticado)
-curl https://seu-ambiente.us-east-1.elasticbeanstalk.com/api/products
-
-# Resposta esperada:
-# Redirect para /account/login (ou 401 JSON)
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --options-to-remove \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_PASSWORD
 ```
 
-### 9.5 Remover Variáveis do Admin Inicial
+---
 
-Após confirmar que o login funciona:
-1. Elastic Beanstalk > Configuration > Environment properties
-2. Remova: `INITIAL_ADMIN_NAME`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`
+## 12. Troubleshooting
+
+### Problema: Deploy falha — "Failed to build Docker image"
+
+**Causa provável:** ZIP criado com `Compress-Archive` (barras invertidas) ou sem pasta `tests/`.
+
+**Solução:**
+1. Verifique o conteúdo do ZIP (seção 7 — verificação)
+2. Recrie usando o script .NET com `System.IO.Compression`
+3. Confirme que `tests/` está incluído
+
+---
+
+### Problema: Ambiente fica Red/Degraded após deploy
+
+**Ver logs:**
+1. EB > ambiente > **Logs** > **Request logs** > **Last 100 lines**
+2. Procure por `FATAL:` ou `ERROR`
+
+**Causas comuns:**
+
+| Sintoma | Causa | Solução |
+|---------|-------|---------|
+| `Required environment variables are missing` | Variáveis não configuradas | Use AWS CLI (seção 6) |
+| Container crash loop | Variáveis via Console não persistiram | Re-configure via CLI |
+| Health check failing 502/504 | Target Group na porta 8080 | Altere para porta **80** |
+| `INITIAL_ADMIN_EMAIL value is not a valid email` | Email inválido | Corrija o valor |
+
+---
+
+### Problema: Health check retorna 502 Bad Gateway
+
+**Causa:** O Target Group está apontando para porta 8080 diretamente, mas o health check deve passar pelo Nginx na porta 80.
+
+**Solução:**
+1. EC2 > Target Groups > selecione o TG do ambiente
+2. Health checks > Edit:
+   - Port: **80** (não 8080)
+   - Path: `/health`
+   - Protocol: HTTP
+3. Save
+
+Ou via EB Configuration:
+1. EB > ambiente > Configuration > Instance traffic and scaling > Edit
+2. Processes > default > Port: **80**
 3. Apply
 
 ---
 
-## 10. Troubleshooting
+### Problema: Login não funciona (cookie não persiste)
 
-### Ambiente fica Red/Degraded após deploy
+**Causa:** `CookieSecurePolicy.Always` requer HTTPS. Sem HTTPS, o cookie é setado com flag `Secure` mas o navegador não o envia em requisições HTTP.
 
-**Ver logs:**
-1. Elastic Beanstalk > ambiente > **Logs**
-2. Clique em **Request logs** > **Last 100 lines**
-3. Após gerar, clique em **Download**
-4. Procure por linhas com `FATAL:` ou `ERROR`
-
-**Causas comuns:**
-| Sintoma | Causa provável | Solução |
-|---------|---------------|---------|
-| `FATAL: Required environment variables are missing` | Variáveis não configuradas | Adicione em Configuration > Environment properties |
-| `FATAL: INITIAL_ADMIN_EMAIL value is not a valid email` | Email inválido | Corrija o formato do email |
-| Container falha ao iniciar | Porta incorreta | Verifique que o container escuta na 8080 |
-| Health check failing | Path errado | Configure `/health` como health check path |
-| 503 no /health/ready | DynamoDB/S3 inacessível | Verifique a IAM Role e as permissões |
-
-### Container não inicia
-
-```bash
-# Ver logs do Docker no EB
-eb logs --all
-
-# Ou no Console: Logs > Request logs > Full
-```
-
-### Erro de permissão DynamoDB/S3
-
-Verifique:
-1. A IAM Role está associada ao Instance Profile
-2. O Instance Profile está configurado no ambiente EB
-3. Os ARNs na política apontam para os recursos corretos (região, account-id, nomes de tabela/bucket)
-4. O prefixo de ambiente no nome da tabela confere (ex: `prod-ProductManager-Users`)
-
-### Cookies não funcionam entre instâncias
-
-Verifique:
-1. O bucket S3 está acessível (permissão `s3:GetObject`, `s3:PutObject`, `s3:ListBucket`)
-2. A pasta `data-protection-keys/` está sendo criada no bucket
-3. Sticky sessions está **desabilitado** no ALB (a aplicação é stateless via Data Protection compartilhado)
-
-### Deploy falha com "Failed to deploy application"
-
-1. Verifique se o ZIP contém o `Dockerfile` na raiz
-2. Verifique se o `Dockerrun.aws.json` está na raiz do ZIP
-3. Verifique se a estrutura de pastas está correta (`src/ProductManagerAws.Web/`)
+**Solução:**
+1. Configure HTTPS (seção 9) — **solução correta**
+2. Ou temporariamente altere no código para `CookieSecurePolicy.SameAsRequest` — **não recomendado para produção**
 
 ---
 
-## Resumo da Arquitetura Final
+### Problema: Variáveis de ambiente desaparecem após "Apply" no Console
+
+**Causa:** Bug do console legado do Elastic Beanstalk.
+
+**Solução:** Sempre use AWS CLI para configurar variáveis:
+
+```bash
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --option-settings \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=VARIAVEL,Value=valor
+```
+
+Para verificar:
+
+```bash
+aws elasticbeanstalk describe-configuration-settings \
+  --application-name ProductManagerAws \
+  --environment-name ProductManagerAws-prod \
+  --query "ConfigurationSettings[0].OptionSettings[?Namespace=='aws:elasticbeanstalk:application:environment']" \
+  --output table
+```
+
+---
+
+### Problema: Erro de permissão DynamoDB/S3
+
+Verifique:
+1. A IAM Role `ProductManagerAws-prod-EC2-Role` está no Instance Profile do ambiente
+2. A política `ProductManagerAws-prod-Policy` contém os ARNs corretos
+3. Região e Account ID nos ARNs estão corretos
+4. Prefixo `prod-ProductManager-` confere com os nomes das tabelas
+
+---
+
+### Problema: Cookies não funcionam entre instâncias (logout inesperado)
+
+**Causa:** Data Protection keys não compartilhadas entre instâncias.
+
+**Verificação:**
+1. Acesse o bucket S3 > pasta `data-protection-keys/`
+2. Deve conter arquivos XML
+3. Se vazia, verifique permissões S3 da role
+
+**Stickiness deve estar DESABILITADA** — a aplicação compartilha keys via S3.
+
+---
+
+### Problema: DashboardService não encontrado (500 no Dashboard)
+
+**Causa:** A implementação `DashboardService.cs` não existia (apenas a interface `IDashboardService`).
+
+**Solução:** O arquivo `DashboardService.cs` já foi criado. Certifique-se de que está incluído no deploy (`src/ProductManagerAws.Web/Services/DashboardService.cs`).
+
+---
+
+## Resumo da Arquitetura
 
 ```
 Internet
     │
     ▼
-[Route 53 / DNS]  (opcional)
+[Route 53]  →  dev.inhesta.net
     │
     ▼
 [Application Load Balancer]
-    │  (sem sticky sessions)
-    ├──────────────┐
-    ▼              ▼
-[EC2 Docker]   [EC2 Docker]    ← Auto Scaling (2-4 instâncias)
-    │              │
-    ├──────────────┤
-    ▼              ▼
-[DynamoDB]     [S3 Bucket]     [CloudWatch Logs]
- (4 tabelas)   (imagens +       (logs JSON)
-                keys DP)
+    │  HTTPS (443) + redirect HTTP→HTTPS
+    │  Target Group porta 80
+    │
+    ├──────────────────┐
+    ▼                  ▼
+[EC2 + Nginx]      [EC2 + Nginx]      ← Auto Scaling (2-4)
+    │ porta 80→8080    │ porta 80→8080
+    ▼                  ▼
+[Docker .NET 8]    [Docker .NET 8]
+    │                  │
+    ├──────────────────┤
+    ▼                  ▼
+┌─────────┐  ┌──────────────┐  ┌────────────┐
+│ DynamoDB │  │ S3 Bucket    │  │ CloudWatch │
+│ 4 tabelas│  │ imagens +    │  │ logs JSON  │
+│          │  │ DP keys      │  │            │
+└─────────┘  └──────────────┘  └────────────┘
 ```
 
-**Custos estimados (mínimo):**
-- 2x t3.small: ~$30/mês
-- DynamoDB On-demand: ~$5-20/mês (dependendo do uso)
-- S3: ~$1/mês
-- ALB: ~$16/mês
-- **Total estimado: ~$50-70/mês**
+**Fluxo de rede detalhado:**
+```
+Cliente → HTTPS:443 → ALB → HTTP:80 → Nginx (EC2) → HTTP:8080 → Container .NET
+```
+
+---
+
+## Custos Estimados (mínimo)
+
+| Recurso | Custo mensal |
+|---------|-------------|
+| 2x t3.small (EC2) | ~$30 |
+| Application Load Balancer | ~$16 |
+| DynamoDB On-demand | ~$5-20 |
+| S3 | ~$1 |
+| Route 53 hosted zone | ~$0.50 |
+| ACM (certificado) | Gratuito |
+| **Total estimado** | **~$50-70/mês** |
 
 ---
 
 ## Checklist de Implantação
 
 - [ ] 4 tabelas DynamoDB criadas com GSIs corretos
-- [ ] Bucket S3 criado (privado, versionado)
-- [ ] Política IAM criada com permissões corretas
-- [ ] Role IAM criada e associada ao Instance Profile
-- [ ] Ambiente Elastic Beanstalk criado com Docker
-- [ ] Variáveis de ambiente configuradas (10 variáveis)
+- [ ] Bucket S3 `prod-product-manager-aws-377235609325` criado (privado, versionado)
+- [ ] Política IAM `ProductManagerAws-prod-Policy` criada
+- [ ] Role IAM `ProductManagerAws-prod-EC2-Role` criada com Instance Profile
+- [ ] Ambiente Elastic Beanstalk criado (Docker, Amazon Linux 2023)
+- [ ] Target Group configurado na porta **80** com path `/health`
+- [ ] Variáveis de ambiente configuradas **via AWS CLI** (10 variáveis)
+- [ ] ZIP criado com script .NET (forward slashes, inclui `tests/`)
 - [ ] Deploy realizado com sucesso (status Green)
-- [ ] GET /health retorna 200
-- [ ] GET /health/ready retorna 200 com todos healthy
-- [ ] Login do primeiro admin funciona
+- [ ] Certificado ACM emitido (`*.dev.inhesta.net`)
+- [ ] Listener HTTPS 443 adicionado ao ALB
+- [ ] Redirect HTTP→HTTPS configurado
+- [ ] DNS Route 53 apontando para o ALB
+- [ ] GET /health retorna 200 via HTTPS
+- [ ] Login do admin funciona via HTTPS
 - [ ] Senha trocada no primeiro acesso
-- [ ] Variáveis INITIAL_ADMIN_* removidas
-- [ ] HTTPS configurado (opcional)
+- [ ] Variáveis `INITIAL_ADMIN_*` removidas via CLI

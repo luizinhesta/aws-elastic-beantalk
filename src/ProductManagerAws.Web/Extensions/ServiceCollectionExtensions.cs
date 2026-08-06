@@ -35,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IImageService, ImageService>();
         services.AddScoped<IStockMovementService, StockMovementService>();
         services.AddScoped<IUserManagementService, UserManagementService>();
+        services.AddScoped<IDashboardService, DashboardService>();
 
         return services;
     }
