@@ -57,6 +57,99 @@ O **Product Manager AWS** é um sistema de gerenciamento de produtos com as segu
 
 ## Arquitetura
 
+### Visão Geral da Arquitetura
+
+A solução foi organizada em camadas para separar acesso, execução da aplicação, persistência e observabilidade. O fluxo parte do domínio público, passa pelo balanceamento do Elastic Beanstalk e chega à aplicação ASP.NET Core containerizada, que utiliza DynamoDB e S3 e envia logs para o CloudWatch.
+
+![Arquitetura completa do Product Manager AWS](./imagens/imagem26.png)
+
+### 1. Acesso, DNS e HTTPS
+
+A entrada da aplicação utiliza **Amazon Route 53** para resolução do domínio, **AWS Certificate Manager (ACM)** para o certificado SSL/TLS e **Application Load Balancer (ALB)** para receber as conexões HTTPS. O tráfego HTTP é redirecionado para HTTPS, mantendo o acesso à aplicação protegido.
+
+**Fluxo:** Usuário → Route 53 → ACM/HTTPS → Application Load Balancer.
+
+![Acesso, DNS e HTTPS](./imagens/imagem19.png)
+
+### 2. Elastic Beanstalk e Camada de Execução
+
+O **AWS Elastic Beanstalk** gerencia o ambiente da aplicação e integra o balanceamento, as instâncias EC2 e o Auto Scaling. Cada instância utiliza **Nginx** como proxy reverso e executa a aplicação em um **container Docker com .NET 8**.
+
+- Auto Scaling configurado entre **2 e 4 instâncias**.
+- O **Target Group** conversa com o Nginx pela porta **80**.
+- O Nginx encaminha a requisição para o container na porta **8080**.
+- Os endpoints `/health` e `/health/ready` permitem acompanhar a saúde da aplicação.
+
+![Elastic Beanstalk, EC2, Nginx e Docker](./imagens/imagem20.png)
+
+### 3. Aplicação ASP.NET Core
+
+A aplicação foi desenvolvida em **ASP.NET Core .NET 8** com MVC/Razor e uma API REST interna. A camada de aplicação concentra as regras do Product Manager e mantém separadas as responsabilidades de interface, serviços e acesso aos dados.
+
+Principais recursos:
+
+- Login e autenticação com cookies seguros e perfis de acesso.
+- Dashboard com indicadores do ambiente.
+- Cadastro e gerenciamento de produtos.
+- Controle de entrada e saída de estoque.
+- Administração de usuários.
+- Auditoria para rastreabilidade das operações.
+- API REST em `/api/*`.
+- Camada de serviços para Products, Stock, Users, Audit e Dashboard.
+
+![Aplicação ASP.NET Core e suas funcionalidades](./imagens/imagem21.png)
+
+### 4. Dados, Armazenamento, Segurança e Observabilidade
+
+A persistência e a observabilidade utilizam serviços gerenciados da AWS:
+
+- **Amazon DynamoDB:** tabelas de usuários, produtos, movimentações de estoque e auditoria, com GSIs para consultas.
+- **Amazon S3:** bucket privado para imagens de produtos e chaves compartilhadas de Data Protection.
+- **Amazon CloudWatch:** centralização dos logs estruturados da aplicação.
+- **IAM Role:** fornece às instâncias as permissões necessárias para DynamoDB, S3 e CloudWatch sem armazenar credenciais AWS no código.
+- **URLs pré-assinadas:** permitem acesso temporário e controlado às imagens mantidas no bucket privado.
+
+![Dados, armazenamento e observabilidade](./imagens/imagem22.png)
+
+### 5. Fluxo de Processamento
+
+O processamento de uma requisição segue uma sequência bem definida:
+
+1. O usuário acessa o domínio da aplicação.
+2. O Route 53 direciona o tráfego para o ALB.
+3. O ALB encaminha a requisição para uma instância EC2 saudável do ambiente Elastic Beanstalk.
+4. O Nginx recebe a requisição na porta 80 e a encaminha ao container .NET 8 na porta 8080.
+5. A aplicação executa as regras de negócio e consulta DynamoDB e S3 quando necessário.
+6. A resposta retorna ao usuário e os eventos relevantes são registrados no CloudWatch.
+
+**Fluxo de rede:** Cliente → HTTPS 443 → ALB → HTTP 80 → Nginx → HTTP 8080 → Container .NET 8.
+
+![Fluxo de processamento da aplicação](./imagens/imagem23.png)
+
+### 6. Recursos AWS Utilizados
+
+O laboratório reúne serviços de rede, computação, segurança, persistência e monitoramento em uma única arquitetura:
+
+**Route 53 · ACM · Elastic Beanstalk · ALB · EC2 · Auto Scaling · DynamoDB · S3 · IAM · CloudWatch · Docker**
+
+![Recursos AWS utilizados no projeto](./imagens/imagem24.png)
+
+### 7. Benefícios da Arquitetura
+
+A arquitetura demonstra conceitos importantes de uma aplicação moderna na AWS:
+
+- **Deploy simplificado:** Elastic Beanstalk coordena os principais componentes do ambiente.
+- **Escalabilidade:** Auto Scaling permite trabalhar com múltiplas instâncias conforme a configuração definida.
+- **Segurança:** HTTPS, bucket S3 privado, cookies seguros e acesso aos serviços por IAM Role.
+- **Persistência:** DynamoDB mantém os dados da aplicação e S3 armazena arquivos e chaves compartilhadas.
+- **Observabilidade:** CloudWatch centraliza logs e ajuda no acompanhamento da saúde do ambiente.
+- **Alta disponibilidade:** o ALB distribui as requisições entre instâncias saudáveis em múltiplas zonas quando o ambiente é configurado dessa forma.
+- **Aplicação stateless:** as Data Protection keys compartilhadas no S3 permitem que diferentes instâncias processem sessões sem depender de sticky sessions.
+
+![Benefícios da arquitetura](./imagens/imagem25.png)
+
+### Diagrama Técnico Simplificado
+
 ```
 ┌──────────────────────────────────────────────────────────────┐
 │                    Elastic Beanstalk                           │
