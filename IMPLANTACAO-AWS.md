@@ -2,6 +2,8 @@
 
 Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Beanstalk** com Docker.
 
+![Arquitetura completa do projeto](./imagens/imagem26.png)
+
 > ⚠️ Este guia incorpora correções de problemas reais encontrados durante o deploy. Siga cada etapa com atenção para evitar os mesmos erros.
 
 ---
@@ -12,17 +14,17 @@ Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Bea
 - O **código-fonte** do projeto (este repositório)
 - **AWS CLI** instalado localmente
 - **PowerShell** (Windows) para criação do ZIP de deploy
-- Um **domínio** configurado no Route 53 (ex: `dev.inhesta.net`)
+- Um **domínio** configurado no Route 53 (ex: `{domain}`)
 
 ### Valores de Referência
 
-| Placeholder | Significado | Exemplo usado neste guia |
-|-------------|-------------|--------------------------|
-| `{env}` | Ambiente | `prod` |
-| `{region}` | Região AWS | `us-east-1` |
-| `{account-id}` | ID da conta AWS | `377235609325` |
-| `{bucket-name}` | Nome do bucket S3 | `prod-product-manager-aws-377235609325` |
-| `{domain}` | Domínio da aplicação | `dev.inhesta.net` |
+| Variável | Significado | Substitua por |
+|----------|-------------|---------------|
+| `{env}` | Ambiente | Prefixo do ambiente, como dev, qa ou prod |
+| `{region}` | Região AWS | Região escolhida para o laboratório |
+| `{account-id}` | ID da conta AWS | ID da conta onde os recursos serão criados |
+| `{bucket-name}` | Nome do bucket S3 | Nome único escolhido para o bucket |
+| `{domain}` | Domínio da aplicação | Domínio ou subdomínio da aplicação |
 
 ---
 
@@ -58,6 +60,8 @@ Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Bea
 
 ## 1. Criar Tabelas DynamoDB
 
+![Dados, armazenamento e observabilidade com DynamoDB, S3, CloudWatch e IAM](./imagens/imagem22.png)
+
 ### Como acessar
 
 1. Abra o [Console AWS](https://console.aws.amazon.com/)
@@ -69,7 +73,7 @@ Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Bea
 
 | Campo | Valor |
 |-------|-------|
-| Table name | `prod-ProductManager-Users` |
+| Table name | `{env}-ProductManager-Users` |
 | Partition key | `UserId` (String) |
 | Sort key | Deixe vazio |
 
@@ -88,7 +92,7 @@ Guia completo para implantação do **Product Manager AWS** no **AWS Elastic Bea
 
 | Campo | Valor |
 |-------|-------|
-| Table name | `prod-ProductManager-Products` |
+| Table name | `{env}-ProductManager-Products` |
 | Partition key | `ProductId` (String) |
 | Sort key | Deixe vazio |
 
@@ -110,7 +114,7 @@ Todos com Projections: **All**.
 
 | Campo | Valor |
 |-------|-------|
-| Table name | `prod-ProductManager-StockMovements` |
+| Table name | `{env}-ProductManager-StockMovements` |
 | Partition key | `ProductId` (String) |
 | Sort key | `CreatedAtMovementId` (String) ✅ Marque "Add sort key" |
 
@@ -124,7 +128,7 @@ Todos com Projections: **All**.
 
 | Campo | Valor |
 |-------|-------|
-| Table name | `prod-ProductManager-AuditLogs` |
+| Table name | `{env}-ProductManager-AuditLogs` |
 | Partition key | `EntityTypeEntityId` (String) |
 | Sort key | `CreatedAtAuditId` (String) ✅ |
 
@@ -144,10 +148,10 @@ Todos com Projections: **All**.
 
 | Tabela | PK | SK | GSIs |
 |--------|----|----|------|
-| prod-ProductManager-Users | UserId | — | EmailNormalized-index |
-| prod-ProductManager-Products | ProductId | — | Sku-index, Name-index, Category-index |
-| prod-ProductManager-StockMovements | ProductId | CreatedAtMovementId | — |
-| prod-ProductManager-AuditLogs | EntityTypeEntityId | CreatedAtAuditId | CreatedAt-index |
+| {env}-ProductManager-Users | UserId | — | EmailNormalized-index |
+| {env}-ProductManager-Products | ProductId | — | Sku-index, Name-index, Category-index |
+| {env}-ProductManager-StockMovements | ProductId | CreatedAtMovementId | — |
+| {env}-ProductManager-AuditLogs | EntityTypeEntityId | CreatedAtAuditId | CreatedAt-index |
 
 ---
 
@@ -162,8 +166,8 @@ Todos com Projections: **All**.
 
 | Campo | Valor |
 |-------|-------|
-| Bucket name | `prod-product-manager-aws-377235609325` |
-| AWS Region | `us-east-1` (mesma região das tabelas) |
+| Bucket name | `{bucket-name}` |
+| AWS Region | `{region}` (mesma região das tabelas) |
 | Object Ownership | ACLs disabled (recommended) |
 | Block Public Access | ✅ Block **all** public access |
 | Bucket Versioning | Enable |
@@ -207,8 +211,8 @@ Clique em **Create bucket**.
         "dynamodb:ConditionCheckItem"
       ],
       "Resource": [
-        "arn:aws:dynamodb:us-east-1:377235609325:table/prod-ProductManager-*",
-        "arn:aws:dynamodb:us-east-1:377235609325:table/prod-ProductManager-*/index/*"
+        "arn:aws:dynamodb:{region}:{account-id}:table/{env}-ProductManager-*",
+        "arn:aws:dynamodb:{region}:{account-id}:table/{env}-ProductManager-*/index/*"
       ]
     },
     {
@@ -222,8 +226,8 @@ Clique em **Create bucket**.
         "s3:GetBucketLocation"
       ],
       "Resource": [
-        "arn:aws:s3:::prod-product-manager-aws-377235609325",
-        "arn:aws:s3:::prod-product-manager-aws-377235609325/*"
+        "arn:aws:s3:::{bucket-name}",
+        "arn:aws:s3:::{bucket-name}/*"
       ]
     },
     {
@@ -236,15 +240,15 @@ Clique em **Create bucket**.
         "logs:DescribeLogGroups",
         "logs:DescribeLogStreams"
       ],
-      "Resource": "arn:aws:logs:us-east-1:377235609325:log-group:/aws/elasticbeanstalk/*"
+      "Resource": "arn:aws:logs:{region}:{account-id}:log-group:/aws/elasticbeanstalk/*"
     }
   ]
 }
 ```
 
-> ⚠️ Substitua `us-east-1` pela sua região e `377235609325` pelo seu Account ID se forem diferentes.
+> ⚠️ Substitua `{region}` pela sua região e `{account-id}` pelo seu Account ID se forem diferentes.
 
-3. Next > Policy name: `ProductManagerAws-prod-Policy`
+3. Next > Policy name: `ProductManagerAws-{env}-Policy`
 4. Create policy
 
 ![Política IAM do Product Manager com permissões para CloudWatch, DynamoDB e S3](./imagens/imagem6.png)
@@ -264,11 +268,11 @@ Clique em **Create bucket**.
 Busque e marque:
 - ✅ `AWSElasticBeanstalkWebTier`
 - ✅ `AWSElasticBeanstalkMulticontainerDocker`
-- ✅ `ProductManagerAws-prod-Policy`
+- ✅ `ProductManagerAws-{env}-Policy`
 - Next
 
 **Step 3 — Name:**
-- Role name: `ProductManagerAws-prod-EC2-Role`
+- Role name: `ProductManagerAws-{env}-EC2-Role`
 - Create role
 
 ![IAM Role utilizada pelas instâncias EC2 do Elastic Beanstalk](./imagens/imagem5.png)
@@ -279,21 +283,23 @@ Busque e marque:
 
 > Ao criar a role pelo console, o Instance Profile é criado automaticamente. Verifique:
 
-1. IAM > Roles > pesquise `ProductManagerAws-prod-EC2-Role`
-2. Confirme que existe **Instance profile ARN**: `arn:aws:iam::377235609325:instance-profile/ProductManagerAws-prod-EC2-Role`
+1. IAM > Roles > pesquise `ProductManagerAws-{env}-EC2-Role`
+2. Confirme que existe **Instance profile ARN**: `arn:aws:iam::{account-id}:instance-profile/ProductManagerAws-{env}-EC2-Role`
 
 Se não existir, crie via AWS CLI:
 
 ```bash
-aws iam create-instance-profile --instance-profile-name ProductManagerAws-prod-EC2-Role
+aws iam create-instance-profile --instance-profile-name ProductManagerAws-{env}-EC2-Role
 aws iam add-role-to-instance-profile \
-  --instance-profile-name ProductManagerAws-prod-EC2-Role \
-  --role-name ProductManagerAws-prod-EC2-Role
+  --instance-profile-name ProductManagerAws-{env}-EC2-Role \
+  --role-name ProductManagerAws-{env}-EC2-Role
 ```
 
 ---
 
 ## 5. Criar Aplicação no Elastic Beanstalk
+
+![Arquitetura do ambiente Elastic Beanstalk](./imagens/imagem20.png)
 
 ### Como acessar
 
@@ -306,7 +312,7 @@ aws iam add-role-to-instance-profile \
 |-------|-------|
 | Environment tier | Web server environment |
 | Application name | `ProductManagerAws` |
-| Environment name | `ProductManagerAws-prod` |
+| Environment name | `ProductManagerAws-{env}` |
 | Platform | **Docker** |
 | Platform branch | Docker running on 64bit Amazon Linux 2023 |
 | Platform version | Mais recente |
@@ -321,7 +327,7 @@ Next.
 |-------|-------|
 | Service role | `aws-elasticbeanstalk-service-role` (ou crie nova) |
 | EC2 key pair | Selecione um existente (para SSH de emergência) |
-| EC2 instance profile | **ProductManagerAws-prod-EC2-Role** |
+| EC2 instance profile | **ProductManagerAws-{env}-EC2-Role** |
 
 Next.
 
@@ -331,7 +337,7 @@ Next.
 - **Subnets:** Marque pelo menos 2 em AZs diferentes
 - **Public IP:** ✅ Ativado
 - **Database:** Não configure (usamos DynamoDB)
-- **Tags:** `Environment=prod`, `Application=ProductManagerAws`
+- **Tags:** `Environment={env}`, `Application=ProductManagerAws`
 
 Next.
 
@@ -427,12 +433,12 @@ A tabela abaixo lista **todas** as variáveis de ambiente da aplicação, separa
 
 | Variável | Descrição | Exemplo |
 |----------|-----------|---------|
-| `AWS_REGION` | Região AWS onde os recursos foram criados | `us-east-1` |
-| `DYNAMODB_USERS_TABLE` | Nome da tabela DynamoDB de usuários | `prod-ProductManager-Users` |
-| `DYNAMODB_PRODUCTS_TABLE` | Nome da tabela DynamoDB de produtos | `prod-ProductManager-Products` |
-| `DYNAMODB_STOCK_TABLE` | Nome da tabela DynamoDB de movimentações de estoque | `prod-ProductManager-StockMovements` |
-| `DYNAMODB_AUDIT_TABLE` | Nome da tabela DynamoDB de auditoria | `prod-ProductManager-AuditLogs` |
-| `S3_PRODUCTS_BUCKET` | Nome do bucket S3 (imagens + Data Protection keys) | `prod-product-manager-aws-377235609325` |
+| `AWS_REGION` | Região AWS onde os recursos foram criados | `{region}` |
+| `DYNAMODB_USERS_TABLE` | Nome da tabela DynamoDB de usuários | `{env}-ProductManager-Users` |
+| `DYNAMODB_PRODUCTS_TABLE` | Nome da tabela DynamoDB de produtos | `{env}-ProductManager-Products` |
+| `DYNAMODB_STOCK_TABLE` | Nome da tabela DynamoDB de movimentações de estoque | `{env}-ProductManager-StockMovements` |
+| `DYNAMODB_AUDIT_TABLE` | Nome da tabela DynamoDB de auditoria | `{env}-ProductManager-AuditLogs` |
+| `S3_PRODUCTS_BUCKET` | Nome do bucket S3 (imagens + Data Protection keys) | `{bucket-name}` |
 
 > ⚠️ Se qualquer uma destas variáveis estiver ausente, a aplicação falhará ao iniciar com a mensagem: `Required environment variables are missing or empty: ...`
 
@@ -469,10 +475,10 @@ A tabela abaixo lista **todas** as variáveis de ambiente da aplicação, separa
 
 Copie o comando abaixo e **substitua os valores** conforme sua configuração:
 
-- Substitua `ProductManagerAws-prod` pelo nome do seu ambiente se for diferente
+- Substitua `ProductManagerAws-{env}` pelo nome do seu ambiente se for diferente
 - Substitua `admin@suaempresa.com` pelo e-mail real do administrador
 - Substitua `SuaSenhaForte@2024!` pela senha desejada (mínimo 8 caracteres)
-- Substitua os nomes das tabelas se usou um prefixo diferente de `prod-`
+- Substitua os nomes das tabelas se usou um prefixo diferente de `{env}-`
 - Substitua o nome do bucket S3 pelo seu bucket real
 
 #### Passo 3 — Executar o comando
@@ -481,14 +487,14 @@ Cole e execute no CloudShell:
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --option-settings \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=AWS_REGION,Value=us-east-1 \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_USERS_TABLE,Value=prod-ProductManager-Users \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_PRODUCTS_TABLE,Value=prod-ProductManager-Products \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_STOCK_TABLE,Value=prod-ProductManager-StockMovements \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_AUDIT_TABLE,Value=prod-ProductManager-AuditLogs \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value=prod-product-manager-aws-377235609325 \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=AWS_REGION,Value={region} \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_USERS_TABLE,Value={env}-ProductManager-Users \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_PRODUCTS_TABLE,Value={env}-ProductManager-Products \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_STOCK_TABLE,Value={env}-ProductManager-StockMovements \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=DYNAMODB_AUDIT_TABLE,Value={env}-ProductManager-AuditLogs \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value={bucket-name} \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME,Value=Administrador \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL,Value=admin@suaempresa.com \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_PASSWORD,Value='SuaSenhaForte@2024!' \
@@ -501,7 +507,7 @@ aws elasticbeanstalk update-environment \
 
 - O ambiente mudará para status **Updating** (amarelo)
 - Aguarde até voltar para **Ok** / **Green** (2-5 minutos)
-- Você pode acompanhar em: Elastic Beanstalk > Environments > ProductManagerAws-prod
+- Você pode acompanhar em: Elastic Beanstalk > Environments > ProductManagerAws-{env}
 
 #### Passo 5 — Verificar que as variáveis foram aplicadas
 
@@ -510,7 +516,7 @@ Execute no CloudShell:
 ```bash
 aws elasticbeanstalk describe-configuration-settings \
   --application-name ProductManagerAws \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --query "ConfigurationSettings[0].OptionSettings[?Namespace=='aws:elasticbeanstalk:application:environment'].[OptionName,Value]" \
   --output table
 ```
@@ -525,7 +531,7 @@ Se precisar alterar apenas uma variável (ex: trocar a região ou corrigir o nom
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --option-settings \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=NOME_DA_VARIAVEL,Value=novo-valor
 ```
@@ -534,9 +540,9 @@ Exemplo — alterar apenas o bucket:
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --option-settings \
-    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value=prod-product-manager-aws-novo-bucket
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value={bucket-name}
 ```
 
 ---
@@ -547,7 +553,7 @@ Após o primeiro login bem-sucedido e troca de senha, **remova** as variáveis d
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --options-to-remove \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL \
@@ -674,7 +680,7 @@ Confirme que:
 
 ### Opção A: Upload via Console
 
-1. No Elastic Beanstalk, abra o ambiente **ProductManagerAws-prod**
+1. No Elastic Beanstalk, abra o ambiente **ProductManagerAws-{env}**
 2. Clique em **Upload and deploy**
 3. Selecione o `deploy.zip` criado na seção anterior
 4. Version label: `v1.0.0`
@@ -690,18 +696,18 @@ Confirme que:
 
 ```bash
 # 1. Upload do ZIP para S3
-aws s3 cp deploy.zip s3://elasticbeanstalk-us-east-1-377235609325/deploy-v1.0.0.zip
+aws s3 cp deploy.zip s3://elasticbeanstalk-{region}-{account-id}/deploy-v1.0.0.zip
 
 # 2. Criar versão da aplicação
 aws elasticbeanstalk create-application-version \
   --application-name ProductManagerAws \
   --version-label v1.0.0 \
-  --source-bundle S3Bucket="elasticbeanstalk-us-east-1-377235609325",S3Key="deploy-v1.0.0.zip"
+  --source-bundle S3Bucket="elasticbeanstalk-{region}-{account-id}",S3Key="deploy-v1.0.0.zip"
 
 # 3. Atualizar o ambiente
 aws elasticbeanstalk update-environment \
   --application-name ProductManagerAws \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --version-label v1.0.0
 ```
 
@@ -709,13 +715,15 @@ aws elasticbeanstalk update-environment \
 
 ```bash
 pip install awsebcli
-eb init ProductManagerAws --platform docker --region us-east-1
-eb deploy ProductManagerAws-prod
+eb init ProductManagerAws --platform docker --region {region}
+eb deploy ProductManagerAws-{env}
 ```
 
 ---
 
 ## 9. Configurar HTTPS (OBRIGATÓRIO)
+
+![Fluxo de acesso com Route 53, ACM e Application Load Balancer](./imagens/imagem19.png)
 
 ### ⚠️ Por que HTTPS é obrigatório?
 
@@ -729,8 +737,8 @@ eb deploy ProductManagerAws-prod
 2. Clique em **Request**
 3. **Request a public certificate** > Next
 4. Domain names:
-   - `dev.inhesta.net`
-   - `*.dev.inhesta.net` (wildcard)
+   - `{domain}`
+   - `*.{domain}` (wildcard)
 5. Validation method: **DNS validation**
 6. Request
 
@@ -751,7 +759,7 @@ eb deploy ProductManagerAws-prod
 |-------|-------|
 | Port | 443 |
 | Protocol | HTTPS |
-| SSL certificate | Selecione o certificado `*.dev.inhesta.net` |
+| SSL certificate | Selecione o certificado `*.{domain}` |
 | SSL policy | `ELBSecurityPolicy-TLS13-1-2-2021-06` |
 
 4. Add > Apply
@@ -774,7 +782,7 @@ eb deploy ProductManagerAws-prod
 
 1. Pesquise **Route 53** no Console
 2. **Hosted zones** > **Create hosted zone**
-3. Domain name: `dev.inhesta.net`
+3. Domain name: `{domain}`
 4. Type: Public hosted zone
 5. Create
 
@@ -785,7 +793,7 @@ eb deploy ProductManagerAws-prod
 
 | Campo | Valor |
 |-------|-------|
-| Record name | deixe vazio (para `dev.inhesta.net`) ou use um subdomínio (ex: `app`) |
+| Record name | deixe vazio (para `{domain}`) ou use um subdomínio (ex: `app`) |
 | Record type | **A** |
 | Alias | ✅ Ativado |
 | Route traffic to | **Alias to Application and Classic Load Balancer** |
@@ -800,11 +808,13 @@ eb deploy ProductManagerAws-prod
 
 ## 11. Verificação Pós-Implantação
 
+![Funcionalidades da aplicação ASP.NET Core](./imagens/imagem21.png)
+
 ### 11.1 Health Check
 
 ```bash
 # Liveness (deve retornar 200)
-curl https://dev.inhesta.net/health
+curl https://{domain}/health
 
 # Resposta esperada:
 # {"status":"healthy","application":"Product Manager AWS"}
@@ -812,7 +822,7 @@ curl https://dev.inhesta.net/health
 
 ```bash
 # Readiness (verifica DynamoDB, S3, configurações)
-curl https://dev.inhesta.net/health/ready
+curl https://{domain}/health/ready
 
 # Resposta esperada:
 # {"status":"healthy","checks":[{"component":"configuration","status":"healthy"},{"component":"dynamodb","status":"healthy"},{"component":"s3","status":"healthy"}]}
@@ -822,7 +832,7 @@ curl https://dev.inhesta.net/health/ready
 
 > ⚠️ HTTPS deve estar configurado antes deste passo (por causa do `CookieSecurePolicy.Always`).
 
-1. Acesse `https://dev.inhesta.net/account/login`
+1. Acesse `https://{domain}/account/login`
 2. Email: valor de `INITIAL_ADMIN_EMAIL`
 3. Senha: valor de `INITIAL_ADMIN_PASSWORD`
 4. Será redirecionado para **troca de senha** (obrigatória no primeiro acesso)
@@ -852,7 +862,7 @@ Após login bem-sucedido, execute via CloudShell:
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --options-to-remove \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_NAME \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL \
@@ -930,7 +940,7 @@ Ou via EB Configuration:
 
 ```bash
 aws elasticbeanstalk update-environment \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --option-settings \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=VARIAVEL,Value=valor
 ```
@@ -940,7 +950,7 @@ Para verificar:
 ```bash
 aws elasticbeanstalk describe-configuration-settings \
   --application-name ProductManagerAws \
-  --environment-name ProductManagerAws-prod \
+  --environment-name ProductManagerAws-{env} \
   --query "ConfigurationSettings[0].OptionSettings[?Namespace=='aws:elasticbeanstalk:application:environment']" \
   --output table
 ```
@@ -950,10 +960,10 @@ aws elasticbeanstalk describe-configuration-settings \
 ### Problema: Erro de permissão DynamoDB/S3
 
 Verifique:
-1. A IAM Role `ProductManagerAws-prod-EC2-Role` está no Instance Profile do ambiente
-2. A política `ProductManagerAws-prod-Policy` contém os ARNs corretos
+1. A IAM Role `ProductManagerAws-{env}-EC2-Role` está no Instance Profile do ambiente
+2. A política `ProductManagerAws-{env}-Policy` contém os ARNs corretos
 3. Região e Account ID nos ARNs estão corretos
-4. Prefixo `prod-ProductManager-` confere com os nomes das tabelas
+4. Prefixo `{env}-ProductManager-` confere com os nomes das tabelas
 
 ---
 
@@ -980,11 +990,13 @@ Verifique:
 
 ## Resumo da Arquitetura
 
+![Fluxo de processamento da solução](./imagens/imagem23.png)
+
 ```
 Internet
     │
     ▼
-[Route 53]  →  dev.inhesta.net
+[Route 53]  →  {domain}
     │
     ▼
 [Application Load Balancer]
@@ -1030,16 +1042,20 @@ Cliente → HTTPS:443 → ALB → HTTP:80 → Nginx (EC2) → HTTP:8080 → Cont
 
 ## Checklist de Implantação
 
+![Recursos AWS utilizados no projeto](./imagens/imagem24.png)
+
+![Benefícios da arquitetura implantada](./imagens/imagem25.png)
+
 - [ ] 4 tabelas DynamoDB criadas com GSIs corretos
-- [ ] Bucket S3 `prod-product-manager-aws-377235609325` criado (privado, versionado)
-- [ ] Política IAM `ProductManagerAws-prod-Policy` criada
-- [ ] Role IAM `ProductManagerAws-prod-EC2-Role` criada com Instance Profile
+- [ ] Bucket S3 `{bucket-name}` criado (privado, versionado)
+- [ ] Política IAM `ProductManagerAws-{env}-Policy` criada
+- [ ] Role IAM `ProductManagerAws-{env}-EC2-Role` criada com Instance Profile
 - [ ] Ambiente Elastic Beanstalk criado (Docker, Amazon Linux 2023)
 - [ ] Target Group configurado na porta **80** com path `/health`
 - [ ] Variáveis de ambiente configuradas **via AWS CLI** (10 variáveis)
 - [ ] ZIP criado com script .NET (forward slashes, inclui `tests/`)
 - [ ] Deploy realizado com sucesso (status Green)
-- [ ] Certificado ACM emitido (`*.dev.inhesta.net`)
+- [ ] Certificado ACM emitido (`*.{domain}`)
 - [ ] Listener HTTPS 443 adicionado ao ALB
 - [ ] Redirect HTTP→HTTPS configurado
 - [ ] DNS Route 53 apontando para o ALB
