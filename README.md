@@ -1,6 +1,6 @@
 ![Capa do projeto AWS Elastic Beanstalk](./imagens/imagem18.png)
 
-# Product Manager AWS — Elastic Beanstalk
+# Deploy e Gerenciamento de Aplicações AWS — Elastic Beanstalk
 
 Sistema de gerenciamento de produtos desenvolvido em **ASP.NET Core .NET 8**, executado em **Docker** e hospedado no **AWS Elastic Beanstalk**.
 
