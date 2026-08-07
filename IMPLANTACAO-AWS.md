@@ -405,11 +405,67 @@ Revise e clique em **Submit**.
 >
 > **Solução:** Use o **AWS CLI** (pode ser via **CloudShell** no próprio Console AWS).
 
-### Usando CloudShell
+---
 
-1. No Console AWS, clique no ícone **CloudShell** (terminal) no canto superior direito da barra de navegação
-2. Aguarde o terminal iniciar
-3. Execute o comando abaixo (ajuste os valores):
+### Referência Completa de Variáveis
+
+A tabela abaixo lista **todas** as variáveis de ambiente da aplicação, separadas por categoria:
+
+#### Variáveis Obrigatórias (aplicação não inicia sem elas)
+
+| Variável | Descrição | Exemplo |
+|----------|-----------|---------|
+| `AWS_REGION` | Região AWS onde os recursos foram criados | `us-east-1` |
+| `DYNAMODB_USERS_TABLE` | Nome da tabela DynamoDB de usuários | `prod-ProductManager-Users` |
+| `DYNAMODB_PRODUCTS_TABLE` | Nome da tabela DynamoDB de produtos | `prod-ProductManager-Products` |
+| `DYNAMODB_STOCK_TABLE` | Nome da tabela DynamoDB de movimentações de estoque | `prod-ProductManager-StockMovements` |
+| `DYNAMODB_AUDIT_TABLE` | Nome da tabela DynamoDB de auditoria | `prod-ProductManager-AuditLogs` |
+| `S3_PRODUCTS_BUCKET` | Nome do bucket S3 (imagens + Data Protection keys) | `prod-product-manager-aws-377235609325` |
+
+> ⚠️ Se qualquer uma destas variáveis estiver ausente, a aplicação falhará ao iniciar com a mensagem: `Required environment variables are missing or empty: ...`
+
+#### Variáveis do Administrador Inicial (temporárias)
+
+| Variável | Descrição | Exemplo |
+|----------|-----------|---------|
+| `INITIAL_ADMIN_NAME` | Nome completo do primeiro admin | `Administrador` |
+| `INITIAL_ADMIN_EMAIL` | E-mail do primeiro admin (deve ser e-mail válido) | `admin@suaempresa.com` |
+| `INITIAL_ADMIN_PASSWORD` | Senha temporária (troca obrigatória no primeiro login) | `SuaSenhaForte@2024!` |
+
+> ⚠️ Estas variáveis são usadas **apenas na primeira execução** quando não existem usuários no banco. Após o primeiro login, devem ser **removidas** por segurança.
+
+#### Variáveis de Configuração ASP.NET
+
+| Variável | Descrição | Valores possíveis |
+|----------|-----------|-------------------|
+| `ASPNETCORE_ENVIRONMENT` | Define o ambiente da aplicação | `Production` (recomendado), `Development`, `Staging` |
+
+> Em `Production`: Swagger desabilitado, logs nível Information, erros genéricos.
+> Em `Development`: Swagger habilitado, logs nível Debug, erros detalhados.
+
+---
+
+### Passo a Passo: Configurar Variáveis via CloudShell
+
+#### Passo 1 — Abrir o CloudShell
+
+1. Acesse o [Console AWS](https://console.aws.amazon.com/)
+2. No **canto superior direito** da barra de navegação, clique no ícone do **CloudShell** (parece um terminal `>_`)
+3. Aguarde o terminal iniciar (pode levar alguns segundos na primeira vez)
+
+#### Passo 2 — Preparar o comando
+
+Copie o comando abaixo e **substitua os valores** conforme sua configuração:
+
+- Substitua `ProductManagerAws-prod` pelo nome do seu ambiente se for diferente
+- Substitua `admin@suaempresa.com` pelo e-mail real do administrador
+- Substitua `SuaSenhaForte@2024!` pela senha desejada (mínimo 8 caracteres)
+- Substitua os nomes das tabelas se usou um prefixo diferente de `prod-`
+- Substitua o nome do bucket S3 pelo seu bucket real
+
+#### Passo 3 — Executar o comando
+
+Cole e execute no CloudShell:
 
 ```bash
 aws elasticbeanstalk update-environment \
@@ -427,9 +483,17 @@ aws elasticbeanstalk update-environment \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=ASPNETCORE_ENVIRONMENT,Value=Production
 ```
 
-> ⚠️ Substitua `admin@suaempresa.com` e `SuaSenhaForte@2024!` pelos valores desejados.
+> 💡 O comando retorna um JSON com as informações do ambiente. Isso significa que foi aceito. O ambiente será **reiniciado automaticamente** para aplicar as variáveis.
 
-### Verificar que as variáveis foram aplicadas
+#### Passo 4 — Aguardar o ambiente reiniciar
+
+- O ambiente mudará para status **Updating** (amarelo)
+- Aguarde até voltar para **Ok** / **Green** (2-5 minutos)
+- Você pode acompanhar em: Elastic Beanstalk > Environments > ProductManagerAws-prod
+
+#### Passo 5 — Verificar que as variáveis foram aplicadas
+
+Execute no CloudShell:
 
 ```bash
 aws elasticbeanstalk describe-configuration-settings \
@@ -439,9 +503,35 @@ aws elasticbeanstalk describe-configuration-settings \
   --output table
 ```
 
-> O ambiente será reiniciado automaticamente. Aguarde status Green.
+Você deve ver uma tabela com as 10 variáveis listadas. Se a tabela estiver vazia ou faltarem variáveis, re-execute o passo 3.
 
-### Remover variáveis do admin (após primeiro login bem-sucedido)
+---
+
+### Atualizar uma variável específica
+
+Se precisar alterar apenas uma variável (ex: trocar a região ou corrigir o nome do bucket):
+
+```bash
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --option-settings \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=NOME_DA_VARIAVEL,Value=novo-valor
+```
+
+Exemplo — alterar apenas o bucket:
+
+```bash
+aws elasticbeanstalk update-environment \
+  --environment-name ProductManagerAws-prod \
+  --option-settings \
+    Namespace=aws:elasticbeanstalk:application:environment,OptionName=S3_PRODUCTS_BUCKET,Value=prod-product-manager-aws-novo-bucket
+```
+
+---
+
+### Remover variáveis do admin (OBRIGATÓRIO após primeiro login)
+
+Após o primeiro login bem-sucedido e troca de senha, **remova** as variáveis do admin inicial por segurança:
 
 ```bash
 aws elasticbeanstalk update-environment \
@@ -451,6 +541,20 @@ aws elasticbeanstalk update-environment \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_EMAIL \
     Namespace=aws:elasticbeanstalk:application:environment,OptionName=INITIAL_ADMIN_PASSWORD
 ```
+
+> ⚠️ **Por que remover?** A senha do admin fica exposta como variável de ambiente. Qualquer pessoa com acesso ao Console AWS ou CLI poderia vê-la. Após o primeiro login a senha é trocada, mas a variável antiga permanece visível se não for removida.
+
+---
+
+### Troubleshooting de Variáveis
+
+| Problema | Causa | Solução |
+|----------|-------|---------|
+| Variáveis somem após salvar pelo Console | Bug do console legado do EB | Use sempre o AWS CLI (este guia) |
+| Erro `Required environment variables are missing` | Variáveis obrigatórias não configuradas | Execute o passo 3 novamente |
+| Erro `INITIAL_ADMIN_EMAIL value is not a valid email` | Formato de e-mail inválido | Use um e-mail válido (ex: `admin@empresa.com`) |
+| Ambiente fica Red após configurar | Outro erro não relacionado às variáveis | Verifique os logs: EB > Logs > Request logs |
+| Comando retorna erro de permissão | Usuário IAM sem permissão no EB | Verifique se tem `elasticbeanstalk:UpdateEnvironment` |
 
 ---
 

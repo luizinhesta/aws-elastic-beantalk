@@ -4,6 +4,57 @@ Sistema de gerenciamento de produtos desenvolvido em **ASP.NET Core .NET 8**, ho
 
 A aplicação integra páginas web (MVC/Razor), autenticação baseada em cookies, painel administrativo, API REST interna, DynamoDB como banco de dados, upload de imagens para S3 e logs estruturados para CloudWatch.
 
+## Sobre o Projeto
+
+Este projeto foi criado como **laboratório prático** para estudo e demonstração de implantação de aplicações na **Amazon Web Services (AWS)**, com foco nos seguintes serviços:
+
+- **AWS Elastic Beanstalk** — Orquestração de deploy com Docker, auto scaling e load balancing
+- **Amazon DynamoDB** — Banco de dados NoSQL serverless (4 tabelas com GSIs)
+- **Amazon S3** — Armazenamento de imagens de produtos e chaves de Data Protection
+- **AWS CloudWatch** — Logs estruturados em JSON para monitoramento
+- **AWS Certificate Manager (ACM)** — Certificados SSL/TLS gratuitos
+- **Amazon Route 53** — DNS e roteamento de tráfego
+- **IAM** — Controle de acesso com roles e políticas customizadas
+
+### Objetivo do Lab
+
+O objetivo é demonstrar uma aplicação web completa em ambiente de produção na AWS, abordando:
+
+1. **Containerização** — Build multi-stage com Docker para imagem otimizada de produção
+2. **Infraestrutura como serviço** — Configuração de VPC, Load Balancer (ALB), Target Groups e Auto Scaling
+3. **Banco de dados NoSQL** — Modelagem de tabelas DynamoDB com partition keys, sort keys e índices secundários globais (GSIs)
+4. **Armazenamento de objetos** — Upload de imagens com URLs pré-assinadas (presigned URLs) para acesso seguro e temporário
+5. **Segurança** — HTTPS obrigatório, cookies seguros, hashing de senhas com PBKDF2, auditoria completa de operações
+6. **Observabilidade** — Logs estruturados em JSON com correlation ID para rastreamento de requisições
+7. **Alta disponibilidade** — Múltiplas instâncias com Data Protection keys compartilhadas via S3 (sem sticky sessions)
+8. **Deploy automatizado** — ZIP de deploy com script PowerShell que resolve problemas de compatibilidade Windows/Linux
+
+### O que a aplicação faz
+
+O **Product Manager AWS** é um sistema de gerenciamento de produtos com as seguintes funcionalidades:
+
+- Cadastro, edição e exclusão lógica de produtos (qualquer tipo — eletrônicos, alimentos, roupas, etc.)
+- Controle de estoque com movimentações de entrada e saída
+- Upload de imagens dos produtos (JPG, PNG, WEBP até 5MB)
+- Dashboard com indicadores em tempo real
+- Gerenciamento de usuários com permissões (Admin e Viewer)
+- Auditoria automática de todas as operações realizadas
+- API REST para integração com sistemas externos
+- Health checks para monitoramento (liveness e readiness)
+
+### Stack Tecnológica
+
+| Camada | Tecnologia |
+|--------|-----------|
+| Backend | ASP.NET Core 8 (C#) |
+| Frontend | Razor Views + Bootstrap 5 |
+| Banco de Dados | Amazon DynamoDB |
+| Armazenamento | Amazon S3 |
+| Hospedagem | AWS Elastic Beanstalk (Docker) |
+| Proxy Reverso | Nginx |
+| CI/CD | Deploy manual via ZIP (script PowerShell) |
+| Monitoramento | AWS CloudWatch (logs JSON estruturados) |
+
 ## Arquitetura
 
 ```

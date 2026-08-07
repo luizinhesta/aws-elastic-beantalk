@@ -88,7 +88,7 @@ public class ProductsController : Controller
     [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
     public IActionResult Create()
     {
-        return View(new ProductCreateViewModel());
+        return View(new ProductFormViewModel());
     }
 
     /// <summary>
@@ -97,7 +97,7 @@ public class ProductsController : Controller
     /// </summary>
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.AdminOnly)]
-    public async Task<IActionResult> Create(ProductCreateViewModel model)
+    public async Task<IActionResult> Create(ProductFormViewModel model)
     {
         if (!ModelState.IsValid)
             return View(model);
@@ -141,7 +141,7 @@ public class ProductsController : Controller
                 await _imageService.DeleteAsync(imageKey);
             }
 
-            ModelState.AddModelError(string.Empty, result.ErrorMessage!);
+            model.ErrorMessage = result.ErrorMessage;
             return View(model);
         }
 
