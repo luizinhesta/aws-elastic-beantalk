@@ -10,6 +10,21 @@ O projeto foi criado como um **laboratório prático de arquitetura e implantaç
 
 📘 **Guia detalhado de implantação:** [IMPLANTACAO-AWS.md](./IMPLANTACAO-AWS.md)
 
+
+## Variáveis usadas na documentação
+
+Para facilitar a reutilização do laboratório em outra conta ou ambiente, os valores específicos de infraestrutura são representados por variáveis:
+
+| Variável | O que substituir |
+|---|---|
+| `{env}` | Nome ou prefixo do ambiente, como dev, qa ou prod |
+| `{region}` | Região AWS escolhida para o laboratório |
+| `{account-id}` | ID da conta AWS onde os recursos serão criados |
+| `{bucket-name}` | Nome único do bucket S3 do projeto |
+| `{domain}` | Domínio ou subdomínio utilizado pela aplicação |
+
+> Os valores reais podem aparecer nos prints do laboratório, mas os comandos e exemplos da documentação utilizam as variáveis acima para permitir a reprodução em outro ambiente.
+
 ---
 
 ## Visão Geral da Arquitetura
