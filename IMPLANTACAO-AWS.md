@@ -173,6 +173,8 @@ Clique em **Create bucket**.
 
 > O bucket é privado. A aplicação usa URLs pré-assinadas para acesso temporário às imagens. As pastas `data-protection-keys/` e `products/` serão criadas automaticamente.
 
+![Bucket S3 com imagens de produtos](./imagens/imagem10.png)
+
 ---
 
 ## 3. Criar IAM Role e Política
@@ -245,6 +247,8 @@ Clique em **Create bucket**.
 3. Next > Policy name: `ProductManagerAws-prod-Policy`
 4. Create policy
 
+![Política IAM do Product Manager com permissões para CloudWatch, DynamoDB e S3](./imagens/imagem6.png)
+
 ---
 
 ### 3.2 Criar a IAM Role
@@ -266,6 +270,8 @@ Busque e marque:
 **Step 3 — Name:**
 - Role name: `ProductManagerAws-prod-EC2-Role`
 - Create role
+
+![IAM Role utilizada pelas instâncias EC2 do Elastic Beanstalk](./imagens/imagem5.png)
 
 ---
 
@@ -376,6 +382,8 @@ Next.
 
 **Stickiness:** ❌ Desabilitado (aplicação stateless via Data Protection no S3).
 
+![Target Group do Elastic Beanstalk na porta 80 com destino saudável](./imagens/imagem9.png)
+
 Next.
 
 ### Step 5 — Updates, monitoring, and logging
@@ -394,6 +402,10 @@ Next.
 Revise e clique em **Submit**.
 
 > ⏰ A criação leva 5-15 minutos. O ambiente pode ficar Red inicialmente (variáveis de ambiente ainda não configuradas). Isso é esperado.
+
+![Ambiente ProductManagerAws criado no Elastic Beanstalk](./imagens/imagem1.png)
+
+![Instância EC2 criada para o ambiente Elastic Beanstalk](./imagens/imagem7.png)
 
 ---
 
@@ -670,6 +682,10 @@ Confirme que:
 
 > ⏰ O deploy leva 3-10 minutos.
 
+![Eventos do ambiente após atualização e deploy](./imagens/imagem2.png)
+
+![Histórico de implantações do Elastic Beanstalk](./imagens/imagem4.png)
+
 ### Opção B: Deploy via AWS CLI (CloudShell)
 
 ```bash
@@ -724,6 +740,8 @@ eb deploy ProductManagerAws-prod
 3. Aguarde status **Issued** (até 30 minutos)
 
 ### 9.2 Adicionar Listener HTTPS no Load Balancer
+
+![Application Load Balancer antes da configuração do listener HTTPS](./imagens/imagem8.png)
 
 1. Elastic Beanstalk > ambiente > **Configuration**
 2. Seção **Instance traffic and scaling** > **Edit**
@@ -811,10 +829,22 @@ curl https://dev.inhesta.net/health/ready
 5. Defina nova senha (mínimo 8 caracteres)
 6. Será redirecionado ao Dashboard
 
+![Tela de login da aplicação para validação do acesso](./imagens/imagem11.png)
+
 ### 11.3 Verificar Dashboard
 
 - Indicadores mostram "0" (nenhum produto cadastrado)
 - Menu: Dashboard, Produtos, Estoque, Usuários, Auditoria
+
+![Dashboard do Product Manager AWS após a implantação](./imagens/imagem13.png)
+
+![Tela de produtos com imagens armazenadas no S3](./imagens/imagem14.png)
+
+![Tela de movimentação de estoque](./imagens/imagem15.png)
+
+![Tela de registros de auditoria](./imagens/imagem16.png)
+
+![Tela de gestão de usuários](./imagens/imagem17.png)
 
 ### 11.4 Remover Variáveis do Admin Inicial
 
@@ -849,6 +879,8 @@ aws elasticbeanstalk update-environment \
 **Ver logs:**
 1. EB > ambiente > **Logs** > **Request logs** > **Last 100 lines**
 2. Procure por `FATAL:` ou `ERROR`
+
+![Tela de logs do ambiente Elastic Beanstalk](./imagens/imagem3.png)
 
 **Causas comuns:**
 
