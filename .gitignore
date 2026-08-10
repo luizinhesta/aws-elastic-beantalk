@@ -23,3 +23,6 @@ Thumbs.db
 
 # Rider
 *.sln.iml
+*.kiro
+kiro
+tests
