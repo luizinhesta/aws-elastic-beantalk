@@ -373,31 +373,89 @@ deploy.zip
 ## Diagrama Técnico em Texto
 
 <details>
-<summary>Visualizar fluxo técnico simplificado</summary>
+<summary>Visualizar diagrama completo da arquitetura</summary>
 
 ```text
-Internet
-    │
-    ▼
-[Route 53] → domínio da aplicação
-    │
-    ▼
-[Application Load Balancer]
-    │  HTTPS 443 + redirect HTTP → HTTPS
-    │  Target Group porta 80
-    │
-    ├──────────────────┐
-    ▼                  ▼
-[EC2 + Nginx]      [EC2 + Nginx]      ← Auto Scaling 2–4
-    │ porta 80→8080    │ porta 80→8080
-    ▼                  ▼
-[Docker .NET 8]    [Docker .NET 8]
-    │                  │
-    └─────────┬────────┘
-              │
-       ┌──────┼──────────┐
-       ▼      ▼          ▼
-  [DynamoDB] [S3]   [CloudWatch]
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                              INTERNET                                       ║
+╚══════════════════════════════╤═══════════════════════════════════════════════╝
+                               │
+                               ▼
+                 ┌─────────────────────────────┐
+                 │       Amazon Route 53        │
+                 │   DNS: {domain}              │
+                 └──────────────┬──────────────┘
+                                │
+                                ▼
+                 ┌─────────────────────────────┐
+                 │   AWS Certificate Manager    │
+                 │   (ACM) — SSL/TLS           │
+                 └──────────────┬──────────────┘
+                                │
+                                ▼
+┌───────────────────────────────────────────────────────────────────────────┐
+│                    Application Load Balancer (ALB)                         │
+│                                                                           │
+│  • Listener HTTPS :443 → Target Group                                    │
+│  • Listener HTTP  :80  → Redirect 301 → HTTPS                           │
+│  • Health Check: GET /health (porta 80)                                  │
+└───────────────────────────┬───────────────────────────────────────────────┘
+                            │
+          ┌─────────────────┼─────────────────┐
+          │                                   │
+          ▼                                   ▼
+┌───────────────────────┐         ┌───────────────────────┐
+│   EC2 — Instância 1   │         │   EC2 — Instância N   │
+│                       │         │                       │
+│  ┌─────────────────┐  │         │  ┌─────────────────┐  │
+│  │  Nginx :80      │  │         │  │  Nginx :80      │  │
+│  │  (proxy reverso)│  │         │  │  (proxy reverso)│  │
+│  └────────┬────────┘  │         │  └────────┬────────┘  │
+│           │            │         │           │            │
+│           ▼            │         │           ▼            │
+│  ┌─────────────────┐  │         │  ┌─────────────────┐  │
+│  │  Docker         │  │         │  │  Docker         │  │
+│  │  .NET 8 :8080   │  │         │  │  .NET 8 :8080   │  │
+│  │                 │  │         │  │                 │  │
+│  │ ┌─────────────┐│  │         │  │ ┌─────────────┐│  │
+│  │ │ MVC/Razor   ││  │         │  │ │ MVC/Razor   ││  │
+│  │ │ API REST    ││  │         │  │ │ API REST    ││  │
+│  │ │ Services    ││  │         │  │ │ Services    ││  │
+│  │ │ Middleware  ││  │         │  │ │ Middleware  ││  │
+│  │ └─────────────┘│  │         │  │ └─────────────┘│  │
+│  └─────────────────┘  │         │  └─────────────────┘  │
+└───────────────────────┘         └───────────────────────┘
+          │         Auto Scaling: 2–4 instâncias        │
+          └─────────────────┬───────────────────────────┘
+                            │
+        ┌───────────────────┼───────────────────┐
+        │                   │                   │
+        ▼                   ▼                   ▼
+┌───────────────┐  ┌────────────────┐  ┌────────────────┐
+│ Amazon        │  │  Amazon S3     │  │ Amazon         │
+│ DynamoDB      │  │                │  │ CloudWatch     │
+│               │  │  ┌──────────┐  │  │                │
+│ • Users       │  │  │products/ │  │  │ • Logs JSON    │
+│ • Products    │  │  │  (imgs)  │  │  │ • Correlation  │
+│ • Stock       │  │  ├──────────┤  │  │   ID           │
+│   Movements   │  │  │data-     │  │  │ • Error        │
+│ • AuditLogs   │  │  │protection│  │  │   tracking     │
+│               │  │  │-keys/    │  │  │                │
+│ 4 tabelas     │  │  └──────────┘  │  │                │
+│ + 5 GSIs      │  │  Bucket privado│  │                │
+└───────────────┘  └────────────────┘  └────────────────┘
+        │                   │
+        │                   │
+        ▼                   ▼
+┌──────────────────────────────────────┐
+│           AWS IAM Role               │
+│  ProductManagerAws-{env}-EC2-Role    │
+│                                      │
+│  Permissões:                         │
+│  • DynamoDB (CRUD + Query + Scan)    │
+│  • S3 (Get/Put/Delete + ListBucket)  │
+│  • CloudWatch Logs (Create + Put)    │
+└──────────────────────────────────────┘
 ```
 
 </details>
